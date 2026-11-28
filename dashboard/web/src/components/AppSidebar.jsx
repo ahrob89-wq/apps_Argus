@@ -61,21 +61,37 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
   return (
     <aside className="sidebar" id="dashboard-sidebar" aria-label={t.dashboardLabel}>
       <a className="brand" href="/" aria-label="Argus home">
-        <span className="brand-mark"><ArgusMark size={22} /></span>
-        <span>Argus<span className="brand-period">.</span></span>
+        <span className="brand-mark"><ArgusMark size={20} /></span>
+        <span className="brand-title">Argus<span className="brand-period">.</span></span>
         <span className="brand-caption">SECURITY</span>
       </a>
 
-      {live ? <button className="server-switcher" type="button" aria-label={`${t.selectedServer}: ${guild?.name || 'Argus Security Lab'}`} onClick={onSwitchServer}>
-        <span className="server-avatar">{guildIcon ? <img src={guildIcon} alt="" /> : initials}</span>
-        <span className="server-copy"><small>{t.selectedServer}</small><strong>{guild?.name || 'Argus Security Lab'}</strong></span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button> : <div className="server-switcher" aria-label={adminMode ? 'Site administration' : `${t.selectedServer}: Argus Security Lab`}>
-        <span className="server-avatar">{adminMode ? 'AD' : 'AS'}</span>
-        <span className="server-copy"><small>{adminMode ? 'ARGUS' : t.selectedServer}</small><strong>{adminMode ? copy.siteAdministration : 'Argus Security Lab'}</strong></span>
-      </div>}
+      {live ? (
+        <button
+          className="server-switcher"
+          type="button"
+          aria-label={`${t.switchServer || t.selectedServer}: ${guild?.name || 'Argus Security Lab'}`}
+          onClick={onSwitchServer}
+        >
+          <span className="server-avatar">{guildIcon ? <img src={guildIcon} alt="" /> : initials}</span>
+          <span className="server-copy">
+            <strong className="server-name">{guild?.name || 'Argus Security Lab'}</strong>
+          </span>
+          <ChevronDown className="server-chevron" size={16} aria-hidden="true" />
+        </button>
+      ) : (
+        <div
+          className="server-switcher static"
+          aria-label={adminMode ? copy.siteAdministration : (guild?.name || 'Argus Security Lab')}
+        >
+          <span className="server-avatar">{adminMode ? 'AD' : 'AS'}</span>
+          <span className="server-copy">
+            <strong className="server-name">{adminMode ? copy.siteAdministration : 'Argus Security Lab'}</strong>
+          </span>
+        </div>
+      )}
 
-      <div className="nav-caption">{adminMode ? copy.siteAdministration : live ? t.workspace : 'WORKSPACE'}</div>
+      <div className="nav-caption">{adminMode ? copy.siteAdministration : (live ? t.workspace : 'WORKSPACE')}</div>
       <nav className="side-nav" aria-label={t.mainNavigation}>
         {visibleNavItems.map(({ key, icon: Icon, active: previewActive }) => {
           const active = adminMode ? selectedPage === key : live ? selectedPage === key : previewActive;

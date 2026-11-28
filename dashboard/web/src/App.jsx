@@ -58,13 +58,18 @@ function DashboardApp() {
 
   const changeLanguage = useCallback((nextLanguage) => {
     const safeLanguage = nextLanguage === 'ar' ? 'ar' : 'en';
+    if (safeLanguage === language) return;
+    document.documentElement.classList.add('lang-transition');
     setLanguage(safeLanguage);
     try {
       localStorage.setItem('argus-dashboard-language', safeLanguage);
     } catch {
       // Language still changes for this session when storage is unavailable.
     }
-  }, []);
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('lang-transition');
+    }, 360);
+  }, [language]);
 
   const navigate = useCallback((path, { replace = false } = {}) => {
     if (window.location.pathname !== path) {

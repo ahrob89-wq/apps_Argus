@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { projectProtectionStatus } from './protectionStatus.js';
 
 const DISCORD_SNOWFLAKE = /^\d{1,24}$/;
 const DEFAULT_PAGE = 1;
@@ -170,7 +171,7 @@ function projectGuildSettings(row, guild) {
   if (isRecord(stored.antinuke)) {
     const antiNuke = {
       ...copyAllowedValues(stored.antinuke, ['enabled'], 'boolean'),
-      ...copyAllowedValues(stored.antinuke, ['mode', 'unauthorizedBotAction'], 'string'),
+      ...copyAllowedValues(stored.antinuke, ['mode', 'unauthorizedBotAction', 'botScreeningMode'], 'string'),
       quarantineRoleId: typeof stored.antinuke.quarantineRoleId === 'string' ? stored.antinuke.quarantineRoleId : null,
       ...copyAllowedValues(stored.antinuke, ['quarantineTimeoutHours']),
     };
@@ -352,6 +353,10 @@ export function createDashboardReadService({
       .select('guild_id,settings')
       .eq('guild_id', guild.id)
       .maybeSingle();
+    const controlSnapshotQuery = Promise.resolve()
+      .then(() => supabaseClient.rpc('get_argus_control_snapshot'))
+      .then((result) => result?.error ? null : result?.data)
+      .catch(() => null);
 
     const activityQueries = Array.from({ length: 7 }, (_, index) => {
       const dayStart = new Date(activityStart);
@@ -406,7 +411,8 @@ export function createDashboardReadService({
         alertsTodayQuery,
         criticalTodayQuery,
         recentEventsQuery,
-        settingsQuery
+        settingsQuery,
+        controlSnapshotQuery
       ]);
     } catch {
       throw new DashboardReadError('READ_UNAVAILABLE');
@@ -417,7 +423,7 @@ export function createDashboardReadService({
       activityResults = [];
     }
 
-    const [trackingResult, alertsResult, criticalResult, eventsResult, settingsResult] = results;
+    const [trackingResult, alertsResult, criticalResult, eventsResult, settingsResult, controlSnapshot] = results;
     if (results.some((result) => result?.error) ||
         !Number.isInteger(trackingResult?.count) ||
         !Number.isInteger(alertsResult?.count) ||
@@ -431,19 +437,14 @@ export function createDashboardReadService({
     const settings = settingsResult.data?.settings && typeof settingsResult.data.settings === 'object'
       ? settingsResult.data.settings
       : {};
-    const antiNukeEnabled = typeof settings.antinuke?.enabled === 'boolean' ? settings.antinuke.enabled : null;
-    const raidProtectionEnabled = typeof settings.raid?.enabled === 'boolean' ? settings.raid.enabled : null;
+    const protection = projectProtectionStatus(settings, controlSnapshot, guild.id);
 
     return {
       guild: { id: guild.id, name: guild.name, icon: guild.icon || null },
       generatedAt: new Date(generatedAt).toISOString(),
       dataWindow: { timezone: 'UTC', dayStartsAt: todayStart },
       summary: {
-        protection: {
-          status: 'runtime_unknown',
-          antiNukeEnabled,
-          raidProtectionEnabled
-        },
+        protection,
         activeTrackedMembers: trackingResult.count,
         securityAlertsToday: {
           total: alertsResult.count,
