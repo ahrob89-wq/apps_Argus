@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import { Archive, BellRing, Check, CircleAlert, Eye, FolderTree, HardDrive, Hash, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shield, ShieldAlert, Siren, Trash2, Users, X } from 'lucide-react';
+import { Archive, BellRing, Check, CircleAlert, Eye, FolderTree, HardDrive, Hash, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shield, ShieldAlert, Siren, Trash2, Users, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
