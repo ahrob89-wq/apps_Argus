@@ -1,3 +1,5 @@
+import ArgusMark from './ArgusMark.jsx';
+
 function Block({ className = '' }) {
   return <span className={`skeleton-block ${className}`} aria-hidden="true" />;
 }
@@ -6,9 +8,14 @@ function MetricSkeleton({ count = 4 }) {
   return (
     <div className="skeleton-metrics">
       {Array.from({ length: count }, (_, index) => (
-        <article className="panel skeleton-metric" key={index}>
-          <Block className="skeleton-line skeleton-label" />
-          <Block className="skeleton-line skeleton-value" />
+        <article className="panel skeleton-metric" key={index} style={{ '--sk-i': index }}>
+          <div className="skeleton-metric-head">
+            <Block className="skeleton-metric-icon" />
+            <div className="skeleton-metric-copy">
+              <Block className="skeleton-line skeleton-label" />
+              <Block className="skeleton-line skeleton-value" />
+            </div>
+          </div>
           <Block className="skeleton-line skeleton-detail" />
         </article>
       ))}
@@ -20,7 +27,7 @@ function RowSkeleton({ count = 5 }) {
   return (
     <div className="panel skeleton-rows">
       {Array.from({ length: count }, (_, index) => (
-        <div className="skeleton-row" key={index}>
+        <div className="skeleton-row" key={index} style={{ '--sk-i': index }}>
           <Block className="skeleton-avatar" />
           <div className="skeleton-row-copy">
             <Block className="skeleton-line skeleton-row-title" />
@@ -37,11 +44,16 @@ function ChartSkeleton() {
   return (
     <div className="panel skeleton-chart-panel">
       <div className="skeleton-chart-heading">
-        <div><Block className="skeleton-line skeleton-row-title" /><Block className="skeleton-line skeleton-row-detail" /></div>
-        <Block className="skeleton-action" />
+        <div className="skeleton-chart-title-group">
+          <Block className="skeleton-line skeleton-row-title" />
+          <Block className="skeleton-line skeleton-row-detail" />
+        </div>
+        <Block className="skeleton-action skeleton-action-wide" />
       </div>
       <div className="skeleton-chart">
-        {Array.from({ length: 12 }, (_, index) => <Block className="skeleton-chart-bar" key={index} />)}
+        {Array.from({ length: 12 }, (_, index) => (
+          <Block className="skeleton-chart-bar" key={index} style={{ '--sk-i': index }} />
+        ))}
       </div>
     </div>
   );
@@ -94,18 +106,32 @@ export function FullPageSkeleton({ language }) {
     <main className={`skeleton-full-page${language === 'ar' ? ' rtl' : ''}`} role="status" aria-busy="true">
       <span className="sr-only">{label}</span>
       <aside className="skeleton-full-sidebar" aria-hidden="true">
-        <Block className="skeleton-brand" />
+        <div className="skeleton-brand-wrap">
+          <span className="skeleton-brand-mark"><ArgusMark size={20} /></span>
+          <Block className="skeleton-brand-text" />
+        </div>
         <Block className="skeleton-server" />
-        <Block className="skeleton-nav" />
+        <Block className="skeleton-nav is-active" />
         <Block className="skeleton-nav" />
         <Block className="skeleton-nav" />
         <Block className="skeleton-nav" />
         <Block className="skeleton-profile" />
       </aside>
       <section className="skeleton-full-main" aria-hidden="true">
-        <header className="skeleton-full-topbar"><Block className="skeleton-line skeleton-breadcrumb" /><Block className="skeleton-avatar" /><Block className="skeleton-action" /></header>
+        <header className="skeleton-full-topbar">
+          <Block className="skeleton-line skeleton-breadcrumb" />
+          <div className="skeleton-topbar-badge">
+            <span className="skeleton-pulse-dot" />
+            <Block className="skeleton-line skeleton-status-text" />
+          </div>
+          <Block className="skeleton-avatar skeleton-topbar-avatar" />
+          <Block className="skeleton-action" />
+        </header>
         <div className="skeleton-full-content">
-          <Block className="skeleton-line skeleton-page-eyebrow" />
+          <div className="skeleton-eyebrow-row">
+            <span className="skeleton-eyebrow-accent" />
+            <Block className="skeleton-line skeleton-page-eyebrow" />
+          </div>
           <Block className="skeleton-line skeleton-page-title" />
           <Block className="skeleton-line skeleton-page-subtitle" />
           <SkeletonShape variant="overview" />

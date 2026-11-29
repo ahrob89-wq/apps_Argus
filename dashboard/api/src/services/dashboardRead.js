@@ -7,6 +7,36 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE = 50;
 const MAX_PAGE_SIZE = 100;
 
+// High-performance In-Memory Micro-Cache for hot reads (TTL 5 seconds)
+const overviewCache = new Map();
+const inFlightOverview = new Map();
+const overviewGeneration = new Map();
+const OVERVIEW_CACHE_TTL_MS = 5_000;
+const MAX_OVERVIEW_CACHE_ENTRIES = 500;
+
+export function invalidateDashboardReadCache(guildId) {
+  if (guildId) {
+    overviewCache.delete(guildId);
+    inFlightOverview.delete(guildId);
+    overviewGeneration.set(guildId, (overviewGeneration.get(guildId) || 0) + 1);
+  } else {
+    overviewCache.clear();
+    inFlightOverview.clear();
+    for (const [id, gen] of overviewGeneration) {
+      overviewGeneration.set(id, gen + 1);
+    }
+  }
+}
+
+function setOverviewCache(guildId, data, ts, expectedGen) {
+  if ((overviewGeneration.get(guildId) || 0) !== expectedGen) return;
+  if (overviewCache.size >= MAX_OVERVIEW_CACHE_ENTRIES && !overviewCache.has(guildId)) {
+    const oldestKey = overviewCache.keys().next().value;
+    if (oldestKey !== undefined) overviewCache.delete(oldestKey);
+  }
+  overviewCache.set(guildId, { data, ts });
+}
+
 const PUBLIC_ERRORS = Object.freeze({
   AUTHENTICATION_REQUIRED: { statusCode: 401, message: 'Sign in with Discord to continue.' },
   INVALID_GUILD_ID: { statusCode: 400, message: 'A valid server ID is required.' },
@@ -203,6 +233,13 @@ function projectGuildSettings(row, guild) {
   if (isRecord(stored.appeals)) {
     modules.appeals = { reviewChannelId: typeof stored.appeals.reviewChannelId === 'string' ? stored.appeals.reviewChannelId : null };
   }
+  if (isRecord(stored.spamGuard)) {
+    modules.spamGuard = {
+      ...copyAllowedValues(stored.spamGuard, ['enabled', 'blockDangerousAttachments'], 'boolean'),
+      ...copyAllowedValues(stored.spamGuard, ['crossChannelThreshold', 'windowSeconds']),
+      ...copyAllowedValues(stored.spamGuard, ['action'], 'string')
+    };
+  }
 
   return {
     guild: { id: guild.id, name: guild.name },
@@ -314,149 +351,163 @@ export function createDashboardReadService({
 
   async function getOverview({ sessionId, guildId }) {
     const guild = await getAuthorizedGuild(sessionId, guildId, 'overview-view');
-    const generatedAt = now();
-    const today = new Date(generatedAt);
-    today.setUTCHours(0, 0, 0, 0);
-    const todayStart = today.toISOString();
-    const activityStart = new Date(today);
-    activityStart.setUTCDate(activityStart.getUTCDate() - 6);
+    const cached = overviewCache.get(guild.id);
+    const currentTime = now();
+    if (cached && currentTime - cached.ts < OVERVIEW_CACHE_TTL_MS) {
+      return cached.data;
+    }
 
-    const activeTrackingQuery = supabaseClient
-      .from('silent_tracking')
-      .select('id', { count: 'exact', head: true })
-      .eq('guild_id', guild.id)
-      .eq('status', 'active')
-      .gt('expires_at', new Date(generatedAt).toISOString());
-    const alertsTodayQuery = supabaseClient
-      .from('security_events')
-      .select('id', { count: 'exact', head: true })
-      .eq('guild_id', guild.id)
-      .gte('created_at', todayStart)
-      .lte('created_at', new Date(generatedAt).toISOString())
-      .in('severity', ['warning', 'critical']);
-    const criticalTodayQuery = supabaseClient
-      .from('security_events')
-      .select('id', { count: 'exact', head: true })
-      .eq('guild_id', guild.id)
-      .gte('created_at', todayStart)
-      .lte('created_at', new Date(generatedAt).toISOString())
-      .eq('severity', 'critical');
-    const recentEventsQuery = supabaseClient
-      .from('security_events')
-      .select('guild_id,id,type,severity,summary,created_at')
-      .eq('guild_id', guild.id)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(5);
-    const settingsQuery = supabaseClient
-      .from('guild_settings')
-      .select('guild_id,settings')
-      .eq('guild_id', guild.id)
-      .maybeSingle();
-    const controlSnapshotQuery = Promise.resolve()
-      .then(() => supabaseClient.rpc('get_argus_control_snapshot'))
-      .then((result) => result?.error ? null : result?.data)
-      .catch(() => null);
+    const pending = inFlightOverview.get(guild.id);
+    if (pending) {
+      return pending;
+    }
 
-    const activityQueries = Array.from({ length: 7 }, (_, index) => {
-      const dayStart = new Date(activityStart);
-      dayStart.setUTCDate(dayStart.getUTCDate() + index);
-      const nextDay = new Date(dayStart);
-      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-      const dayEnd = new Date(Math.min(nextDay.getTime(), generatedAt));
-      const rangeStart = dayStart.toISOString();
-      const rangeEnd = dayEnd.toISOString();
-      const total = supabaseClient
+    const expectedGen = overviewGeneration.get(guild.id) || 0;
+    const loadPromise = (async () => {
+      const generatedAt = now();
+      const today = new Date(generatedAt);
+      today.setUTCHours(0, 0, 0, 0);
+      const todayStart = today.toISOString();
+      const activityStart = new Date(today);
+      activityStart.setUTCDate(activityStart.getUTCDate() - 6);
+      const activityStartIso = activityStart.toISOString();
+
+      const activeTrackingQuery = supabaseClient
+        .from('silent_tracking')
+        .select('id', { count: 'exact', head: true })
+        .eq('guild_id', guild.id)
+        .eq('status', 'active')
+        .gt('expires_at', new Date(generatedAt).toISOString());
+      const alertsTodayQuery = supabaseClient
         .from('security_events')
         .select('id', { count: 'exact', head: true })
         .eq('guild_id', guild.id)
-        .gte('created_at', rangeStart)
-        .lt('created_at', rangeEnd);
-      const critical = supabaseClient
+        .gte('created_at', todayStart)
+        .lte('created_at', new Date(generatedAt).toISOString())
+        .in('severity', ['warning', 'critical']);
+      const criticalTodayQuery = supabaseClient
         .from('security_events')
         .select('id', { count: 'exact', head: true })
         .eq('guild_id', guild.id)
-        .gte('created_at', rangeStart)
-        .lt('created_at', rangeEnd)
+        .gte('created_at', todayStart)
+        .lte('created_at', new Date(generatedAt).toISOString())
         .eq('severity', 'critical');
-      const warning = supabaseClient
+      const recentEventsQuery = supabaseClient
         .from('security_events')
-        .select('id', { count: 'exact', head: true })
+        .select('guild_id,id,type,severity,summary,created_at')
         .eq('guild_id', guild.id)
-        .gte('created_at', rangeStart)
-        .lt('created_at', rangeEnd)
-        .eq('severity', 'warning');
-      const info = supabaseClient
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(5);
+      const settingsQuery = supabaseClient
+        .from('guild_settings')
+        .select('guild_id,settings')
+        .eq('guild_id', guild.id)
+        .maybeSingle();
+      const controlSnapshotQuery = Promise.resolve()
+        .then(() => supabaseClient.rpc('get_argus_control_snapshot'))
+        .then((result) => result?.error ? null : result?.data)
+        .catch(() => null);
+
+      // Optimized Single-Query for 7-day activity telemetry instead of 28 sequential count queries
+      const activityEventsQuery = supabaseClient
         .from('security_events')
-        .select('id', { count: 'exact', head: true })
+        .select('severity,created_at')
         .eq('guild_id', guild.id)
-        .gte('created_at', rangeStart)
-        .lt('created_at', rangeEnd)
-        .eq('severity', 'info');
-      return Promise.all([total, critical, warning, info]).then(([totalResult, criticalResult, warningResult, infoResult]) => ({
-        date: rangeStart.slice(0, 10),
-        total: totalResult?.count,
-        critical: criticalResult?.count,
-        warning: warningResult?.count,
-        info: infoResult?.count,
-        error: totalResult?.error || criticalResult?.error || warningResult?.error || infoResult?.error
-      }));
-    });
+        .gte('created_at', activityStartIso)
+        .lte('created_at', new Date(generatedAt).toISOString())
+        .order('created_at', { ascending: true });
 
-    let results;
-    let activityResults;
-    try {
-      results = await Promise.all([
-        activeTrackingQuery,
-        alertsTodayQuery,
-        criticalTodayQuery,
-        recentEventsQuery,
-        settingsQuery,
-        controlSnapshotQuery
-      ]);
-    } catch {
-      throw new DashboardReadError('READ_UNAVAILABLE');
-    }
-    try {
-      activityResults = await Promise.all(activityQueries);
-    } catch {
-      activityResults = [];
-    }
+      let results;
+      let activityEventsResult;
+      try {
+        [results, activityEventsResult] = await Promise.all([
+          Promise.all([
+            activeTrackingQuery,
+            alertsTodayQuery,
+            criticalTodayQuery,
+            recentEventsQuery,
+            settingsQuery,
+            controlSnapshotQuery
+          ]),
+          activityEventsQuery
+        ]);
+      } catch {
+        throw new DashboardReadError('READ_UNAVAILABLE');
+      }
 
-    const [trackingResult, alertsResult, criticalResult, eventsResult, settingsResult, controlSnapshot] = results;
-    if (results.some((result) => result?.error) ||
-        !Number.isInteger(trackingResult?.count) ||
-        !Number.isInteger(alertsResult?.count) ||
-        !Number.isInteger(criticalResult?.count) ||
-        !Array.isArray(eventsResult?.data) ||
-        !settingsResult || (settingsResult.data !== null && typeof settingsResult.data !== 'object')) {
-      throw new DashboardReadError('READ_UNAVAILABLE');
-    }
+      const [trackingResult, alertsResult, criticalResult, eventsResult, settingsResult, controlSnapshot] = results;
+      if (results.some((result) => result?.error) ||
+          !Number.isInteger(trackingResult?.count) ||
+          !Number.isInteger(alertsResult?.count) ||
+          !Number.isInteger(criticalResult?.count) ||
+          !Array.isArray(eventsResult?.data) ||
+          !settingsResult || (settingsResult.data !== null && typeof settingsResult.data !== 'object')) {
+        throw new DashboardReadError('READ_UNAVAILABLE');
+      }
 
-    const events = eventsResult.data.map((row) => projectSecurityEvent(row, guild.id));
-    const settings = settingsResult.data?.settings && typeof settingsResult.data.settings === 'object'
-      ? settingsResult.data.settings
-      : {};
-    const protection = projectProtectionStatus(settings, controlSnapshot, guild.id);
+      // Build the 7 days breakdown in O(N) memory from the single batch of activity events
+      const dayBuckets = new Map();
+      for (let index = 0; index < 7; index += 1) {
+        const dayStart = new Date(activityStart);
+        dayStart.setUTCDate(dayStart.getUTCDate() + index);
+        const dateKey = dayStart.toISOString().slice(0, 10);
+        dayBuckets.set(dateKey, { date: dateKey, total: 0, critical: 0, warning: 0, info: 0 });
+      }
 
-    return {
-      guild: { id: guild.id, name: guild.name, icon: guild.icon || null },
-      generatedAt: new Date(generatedAt).toISOString(),
-      dataWindow: { timezone: 'UTC', dayStartsAt: todayStart },
-      summary: {
-        protection,
-        activeTrackedMembers: trackingResult.count,
-        securityAlertsToday: {
-          total: alertsResult.count,
-          critical: criticalResult.count
+      if (Array.isArray(activityEventsResult?.data)) {
+        for (const event of activityEventsResult.data) {
+          const dateKey = typeof event.created_at === 'string' ? event.created_at.slice(0, 10) : null;
+          const bucket = dayBuckets.get(dateKey);
+          if (bucket) {
+            bucket.total += 1;
+            if (event.severity === 'critical') bucket.critical += 1;
+            else if (event.severity === 'warning') bucket.warning += 1;
+            else if (event.severity === 'info') bucket.info += 1;
+          }
+        }
+      }
+
+      const activityResults = Array.from(dayBuckets.values());
+      const events = eventsResult.data.map((row) => projectSecurityEvent(row, guild.id));
+      const settings = settingsResult.data?.settings && typeof settingsResult.data.settings === 'object'
+        ? settingsResult.data.settings
+        : {};
+      const protection = projectProtectionStatus(settings, controlSnapshot, guild.id);
+
+      const payload = {
+        guild: { id: guild.id, name: guild.name, icon: guild.icon || null },
+        generatedAt: new Date(generatedAt).toISOString(),
+        dataWindow: { timezone: 'UTC', dayStartsAt: todayStart },
+        summary: {
+          protection,
+          activeTrackedMembers: trackingResult.count,
+          securityAlertsToday: {
+            total: alertsResult.count,
+            critical: criticalResult.count
+          },
+          database: { status: 'connected' }
         },
-        database: { status: 'connected' }
-      },
-      activity: activityResults.every((day) => !day.error && Number.isInteger(day.total) && Number.isInteger(day.critical) && Number.isInteger(day.warning) && Number.isInteger(day.info))
-        ? { available: true, timezone: 'UTC', days: activityResults.map(({ date, total, critical, warning, info }) => ({ date, total, critical, warning, info })) }
-        : { available: false },
-      recentEvents: events
-    };
+        activity: {
+          available: !activityEventsResult?.error,
+          timezone: 'UTC',
+          days: activityResults
+        },
+        recentEvents: events
+      };
+
+      setOverviewCache(guild.id, payload, generatedAt, expectedGen);
+      return payload;
+    })();
+
+    inFlightOverview.set(guild.id, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      if (inFlightOverview.get(guild.id) === loadPromise) {
+        inFlightOverview.delete(guild.id);
+      }
+    }
   }
 
   async function getGuildSettings({ sessionId, guildId }) {

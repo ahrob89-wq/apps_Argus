@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, LogOut, ScrollText, Settings, Users, UserRound, SlidersHorizontal, Server, Layers, Bot, Shield, ListChecks } from 'lucide-react';
 import { getDashboardCopy } from '../dashboardCopy.js';
+import { prefetchSidebarRoute } from '../lib/preload.js';
 import ArgusMark from './ArgusMark.jsx';
 
 const navItems = [
@@ -98,7 +99,10 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
           const label = adminMode ? copy[key] : t[key];
           const href = adminMode ? adminPaths[key] : live ? `/guilds/${guild.id}/${key}` : active ? '#overview' : `#${key}`;
           return (
-          <a key={key} href={href} className={`nav-link${active ? ' selected' : ''}`} aria-label={label} title={label} aria-current={active ? 'page' : undefined} onClick={(event) => {
+          <a key={key} href={href} className={`nav-link${active ? ' selected' : ''}`} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
+            onMouseEnter={() => { if (live || adminMode) prefetchSidebarRoute(key, live ? guild?.id : null); }}
+            onFocus={() => { if (live || adminMode) prefetchSidebarRoute(key, live ? guild?.id : null); }}
+            onClick={(event) => {
             if (live || adminMode) { event.preventDefault(); onNavigate(href); }
             onCloseMobileMenu?.();
           }}>

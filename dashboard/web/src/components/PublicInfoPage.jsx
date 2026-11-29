@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpLeft, ArrowUpRight, Activity, AlertTriangle, Archive, BadgeCheck, Check, Clipboard, ClipboardCheck, Database, Eye, ExternalLink, Fingerprint, KeyRound, Link2, LockKeyhole, Radio, Settings2, Shield, ShieldAlert, ShieldCheck, Siren, UserPlus, UserRound } from 'lucide-react';
 import { publicPagesCopy } from '../publicPagesCopy.js';
 import ArgusMark from './ArgusMark.jsx';
@@ -93,6 +93,10 @@ function FeaturesPage({ copy }) {
   const page = copy.features;
   const DirectionArrow = copy.isArabic ? ArrowLeft : ArrowRight;
   const BackArrow = copy.isArabic ? ArrowRight : ArrowLeft;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const activeSection = page.sections[activeIndex] || page.sections[0];
+  const ActiveIcon = featureIcons[activeSection.icon] || Shield;
+
   return (
     <main className="public-info-main public-features-main">
       <section className="public-info-hero">
@@ -108,31 +112,90 @@ function FeaturesPage({ copy }) {
         </div>
       </section>
 
-      <section className="public-info-section" aria-labelledby="public-feature-list-title">
+      <section className="public-info-section public-features-showcase-section" aria-labelledby="public-feature-list-title">
         <div className="public-info-section-heading">
           <p className="landing-eyebrow"><span />{page.label}</p>
           <span className="public-info-section-count">0{page.sections.length}</span>
         </div>
         <h2 className="public-info-visually-hidden" id="public-feature-list-title">{page.label}</h2>
-        <div className="public-feature-grid">
-          {page.sections.map((section, index) => {
-            const Icon = featureIcons[section.icon] || Shield;
-            return (
-              <article className={`public-feature-card${index === 0 ? ' public-feature-card-featured' : ''}`} key={section.title}>
-                <div className="public-info-card-top">
-                  <span className="public-info-card-icon"><Icon size={20} strokeWidth={1.7} aria-hidden="true" /></span>
-                  <span className="public-info-card-index">0{index + 1}</span>
-                </div>
-                <h3>{section.title}</h3>
-                <p className="public-info-card-description">{section.description}</p>
-                <ul>
-                  {section.points.map((point) => <li key={point}><Check size={15} aria-hidden="true" /><span>{point}</span></li>)}
-                </ul>
-                <span className="public-info-card-tag">{section.tag}</span>
-              </article>
-            );
-          })}
+
+        <div className="public-features-showcase">
+          <div className="public-features-rail" role="tablist" aria-label={page.label}>
+            {page.sections.map((section, index) => {
+              const Icon = featureIcons[section.icon] || Shield;
+              const isActive = activeIndex === index;
+              return (
+                <button
+                  key={section.title}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls="public-feature-stage-panel"
+                  id={`public-feature-tab-${index}`}
+                  className={`public-features-tab${isActive ? ' is-active' : ''}`}
+                  onClick={() => setActiveIndex(index)}
+                >
+                  <span className="public-features-tab-num">{`0${index + 1}`}</span>
+                  <span className="public-features-tab-icon"><Icon size={17} strokeWidth={1.7} aria-hidden="true" /></span>
+                  <span className="public-features-tab-text">
+                    <strong>{section.title}</strong>
+                    <small>{section.tag}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <article
+            key={activeSection.title}
+            id="public-feature-stage-panel"
+            role="tabpanel"
+            aria-labelledby={`public-feature-tab-${activeIndex}`}
+            className="public-features-stage"
+          >
+            <div className="public-features-stage-top">
+              <div className="public-features-stage-badge">
+                <span className="public-features-stage-icon"><ActiveIcon size={20} strokeWidth={1.7} aria-hidden="true" /></span>
+                <span className="public-features-stage-num">{`0${activeIndex + 1} / 0${page.sections.length}`}</span>
+              </div>
+              <span className="public-features-stage-tag">{activeSection.tag}</span>
+            </div>
+
+            <h3 className="public-features-stage-title">{activeSection.title}</h3>
+            <p className="public-features-stage-desc">{activeSection.description}</p>
+
+            <ul className="public-features-stage-points">
+              {activeSection.points.map((point) => (
+                <li key={point}>
+                  <Check size={16} aria-hidden="true" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="public-features-stage-nav">
+              <button
+                type="button"
+                className="public-features-nav-btn"
+                disabled={activeIndex === 0}
+                onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
+              >
+                <BackArrow size={14} aria-hidden="true" />
+                {copy.isArabic ? 'السابق' : 'Previous'}
+              </button>
+              <button
+                type="button"
+                className="public-features-nav-btn"
+                disabled={activeIndex === page.sections.length - 1}
+                onClick={() => setActiveIndex((prev) => Math.min(page.sections.length - 1, prev + 1))}
+              >
+                {copy.isArabic ? 'التالي' : 'Next'}
+                <DirectionArrow size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </article>
         </div>
+
         <aside className="public-info-notice">
           <span className="public-info-notice-icon"><AlertTriangle size={19} aria-hidden="true" /></span>
           <div><h3>{page.noteTitle}</h3><p>{page.note}</p></div>
@@ -146,6 +209,31 @@ function PrivacyPage({ copy }) {
   const page = copy.privacy;
   const DirectionArrow = copy.isArabic ? ArrowLeft : ArrowRight;
   const BackArrow = copy.isArabic ? ArrowRight : ArrowLeft;
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    const sections = page.cards.map((_, idx) => document.getElementById(`privacy-sec-${idx}`)).filter(Boolean);
+    if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) {
+          const idx = Number(visible[0].target.dataset.index);
+          if (Number.isInteger(idx)) setActiveIndex(idx);
+        }
+      },
+      { rootMargin: '-20% 0px -55% 0px', threshold: 0.05 }
+    );
+    sections.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [page.cards]);
+
+  const jumpTo = (index) => {
+    setActiveIndex(index);
+    const el = document.getElementById(`privacy-sec-${index}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <main className="public-info-main public-privacy-main">
       <section className="public-info-hero public-privacy-hero">
@@ -161,34 +249,62 @@ function PrivacyPage({ copy }) {
         </div>
       </section>
 
-      <section className="public-info-section public-privacy-details" aria-label={page.eyebrow}>
-        <div className="public-info-section-heading">
-          <p className="landing-eyebrow"><span />{page.eyebrow}</p>
-          <span className="public-info-section-count">0{page.cards.length}</span>
-        </div>
-        <div className="public-privacy-grid">
-          {page.cards.map((card, index) => {
-            const Icon = privacyIcons[card.icon] || Database;
-            return (
-              <article className="public-privacy-card" key={card.title}>
-                <div className="public-info-card-top">
-                  <span className="public-info-card-icon"><Icon size={20} strokeWidth={1.7} aria-hidden="true" /></span>
-                  <span className="public-info-card-index">0{index + 1}</span>
-                </div>
-                <h2>{card.title}</h2>
-                <p className="public-info-card-description">{card.description}</p>
-                <ul>
-                  {card.points.map((point) => <li key={point}><Check size={15} aria-hidden="true" /><span>{point}</span></li>)}
-                </ul>
-              </article>
-            );
-          })}
-        </div>
-        <aside className="public-info-notice public-privacy-notice">
-          <span className="public-info-notice-icon"><LockKeyhole size={19} aria-hidden="true" /></span>
-          <div><h3>{page.noteTitle}</h3><p>{page.note}</p></div>
-          <a href="/features">{copy.featuresLink}<DirectionArrow size={14} aria-hidden="true" /></a>
+      <section className="public-info-section public-privacy-spec" aria-label={page.eyebrow}>
+        <aside className="public-privacy-toc">
+          <div className="public-privacy-toc-head">
+            <p className="landing-eyebrow"><span />{page.eyebrow}</p>
+            <span className="public-info-section-count">0{page.cards.length}</span>
+          </div>
+          <nav className="public-privacy-toc-nav" aria-label={page.eyebrow}>
+            {page.cards.map((card, index) => (
+              <button
+                key={card.title}
+                type="button"
+                className={activeIndex === index ? 'is-active' : ''}
+                onClick={() => jumpTo(index)}
+              >
+                <span className="public-privacy-toc-num">0{index + 1}</span>
+                <span>{card.title}</span>
+              </button>
+            ))}
+          </nav>
         </aside>
+
+        <div className="public-privacy-editorial">
+          <div className="public-privacy-rows">
+            {page.cards.map((card, index) => {
+              const Icon = privacyIcons[card.icon] || Database;
+              return (
+                <article
+                  id={`privacy-sec-${index}`}
+                  data-index={index}
+                  className={`public-privacy-row${activeIndex === index ? ' is-active' : ''}`}
+                  key={card.title}
+                >
+                  <div className="public-privacy-row-meta">
+                    <div className="public-privacy-row-num-wrap">
+                      <span className="public-privacy-row-num">0{index + 1}</span>
+                      <span className="public-privacy-row-icon"><Icon size={18} strokeWidth={1.7} aria-hidden="true" /></span>
+                    </div>
+                    <h2>{card.title}</h2>
+                  </div>
+                  <div className="public-privacy-row-body">
+                    <p className="public-privacy-row-desc">{card.description}</p>
+                    <ul className="public-privacy-points">
+                      {card.points.map((point) => <li key={point}><Check size={15} aria-hidden="true" /><span>{point}</span></li>)}
+                    </ul>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <aside className="public-info-notice public-privacy-notice">
+            <span className="public-info-notice-icon"><LockKeyhole size={19} aria-hidden="true" /></span>
+            <div><h3>{page.noteTitle}</h3><p>{page.note}</p></div>
+            <a href="/features">{copy.featuresLink}<DirectionArrow size={14} aria-hidden="true" /></a>
+          </aside>
+        </div>
       </section>
     </main>
   );
@@ -197,18 +313,27 @@ function PrivacyPage({ copy }) {
 function SetupPage({ copy }) {
   const page = copy.setup;
   const BackArrow = copy.isArabic ? ArrowRight : ArrowLeft;
-  const [activeStepIndex, setActiveStepIndex] = useState(2);
+  const [doneSteps, setDoneSteps] = useState(new Set());
   const [copyFeedback, setCopyFeedback] = useState(null);
-  const activeStep = page.steps[activeStepIndex];
+
+  const toggleDone = (index) =>
+    setDoneSteps((prev) => {
+      const next = new Set(prev);
+      next.has(index) ? next.delete(index) : next.add(index);
+      return next;
+    });
 
   const copyCommand = async (command) => {
     try {
       await navigator.clipboard.writeText(command);
       setCopyFeedback({ command, status: 'copied' });
+      setTimeout(() => setCopyFeedback(null), 2000);
     } catch {
       setCopyFeedback({ command, status: 'error' });
     }
   };
+
+  const donePct = Math.round((doneSteps.size / page.steps.length) * 100);
 
   return (
     <main className="public-info-main public-setup-main">
@@ -231,89 +356,102 @@ function SetupPage({ copy }) {
         <div className="public-info-hero-art" aria-hidden="true"><OrbitingShield /></div>
       </section>
 
-      <section className="public-info-section public-setup-section" aria-label={page.eyebrow}>
-        <div className="public-info-section-heading">
-          <p className="landing-eyebrow"><span />{page.eyebrow}</p>
-          <span className="public-info-section-count">0{page.steps.length}</span>
+      <section className="public-info-section public-setup-tl-section" aria-label={page.eyebrow}>
+
+        {/* ── Progress bar ── */}
+        <div className="public-setup-progress-wrap" role="progressbar" aria-valuenow={doneSteps.size} aria-valuemax={page.steps.length}>
+          <span className="public-setup-progress-label">
+            {copy.isArabic
+              ? `${doneSteps.size} / ${page.steps.length} خطوات مكتملة`
+              : `${doneSteps.size} / ${page.steps.length} steps completed`}
+          </span>
+          <div className="public-setup-progress-track">
+            <div className="public-setup-progress-fill" style={{ width: `${donePct}%` }} />
+          </div>
         </div>
-        <div className="public-setup-steps" role="group" aria-label={page.stepsLabel}>
+
+        {/* ── Vertical Timeline ── */}
+        <ol className="public-setup-timeline" aria-label={page.stepsLabel}>
           {page.steps.map((step, index) => {
             const Icon = setupIcons[step.icon] || Shield;
+            const done = doneSteps.has(index);
+            const isLast = index === page.steps.length - 1;
+            const isCopied = copyFeedback?.command === step.command && copyFeedback?.status === 'copied';
             return (
-              <button
-                className={`public-setup-step${activeStepIndex === index ? ' is-active' : ''}`}
-                type="button"
-                key={step.title}
-                aria-pressed={activeStepIndex === index}
-                aria-controls="public-setup-step-content"
-                onClick={() => {
-                  setActiveStepIndex(index);
-                  setCopyFeedback(null);
-                }}
-              >
-                <div className="public-setup-step-marker">
-                  <span className="public-info-card-icon"><Icon size={20} strokeWidth={1.7} aria-hidden="true" /></span>
-                  <span className="public-info-card-index">0{index + 1}</span>
+              <li key={step.title} className={`public-setup-tl-item${done ? ' is-done' : ''}`}>
+                {/* Node column */}
+                <div className="public-setup-tl-node" aria-hidden="true">
+                  <span className="public-setup-tl-dot">
+                    {done ? <Check size={14} /> : <span>{`0${index + 1}`}</span>}
+                  </span>
+                  {!isLast && <span className="public-setup-tl-line" />}
                 </div>
-                <div>
-                  <h2>{step.title}</h2>
-                  <p className="public-info-card-description">{step.description}</p>
+
+                {/* Body column */}
+                <div className="public-setup-tl-body">
+                  <div className="public-setup-tl-header">
+                    <span className="public-setup-tl-icon"><Icon size={17} strokeWidth={1.7} aria-hidden="true" /></span>
+                    <h2 className="public-setup-tl-title">{step.title}</h2>
+                    <button
+                      className={`public-setup-tl-done-btn${done ? ' is-done' : ''}`}
+                      type="button"
+                      onClick={() => toggleDone(index)}
+                    >
+                      {done
+                        ? (copy.isArabic ? '↩ تراجع' : '↩ Undo')
+                        : (copy.isArabic ? '✓ تم' : '✓ Mark done')}
+                    </button>
+                  </div>
+
+                  <p className="public-setup-tl-desc">{step.description}</p>
+                  {step.detail && <p className="public-setup-tl-detail">{step.detail}</p>}
+
+                  {step.command && (
+                    <div className="public-setup-tl-command">
+                      <code>{step.command}</code>
+                      <button type="button" className="public-setup-tl-copy-btn" onClick={() => void copyCommand(step.command)}>
+                        {isCopied
+                          ? <><ClipboardCheck size={15} aria-hidden="true" />{page.copied}</>
+                          : <><Clipboard size={15} aria-hidden="true" />{page.copyCommand}</>}
+                      </button>
+                    </div>
+                  )}
+
+                  {step.images?.length > 0 && (
+                    <div className="public-setup-tl-images">
+                      {step.images.map((image) => (
+                        <figure className="public-setup-tl-image" key={image.src}>
+                          <a href={image.src} target="_blank" rel="noreferrer" aria-label={`${page.openImage}: ${image.caption}`}>
+                            <img src={image.src} alt={image.alt} loading="lazy" />
+                            <span><ExternalLink size={13} aria-hidden="true" />{page.openImage}</span>
+                          </a>
+                          <figcaption>{image.caption}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
-        <section className="public-setup-step-content" id="public-setup-step-content" aria-live="polite">
-          <div className="public-setup-step-content-copy">
-            <p className="landing-eyebrow"><span />{page.selectedStepLabel} 0{activeStepIndex + 1}</p>
-            <h2>{activeStep.title}</h2>
-            <p>{activeStep.detail}</p>
-            {activeStep.command && (
-              <div className="public-setup-command">
-                <code>{activeStep.command}</code>
-                <button type="button" onClick={() => void copyCommand(activeStep.command)}>
-                  {copyFeedback && copyFeedback.command === activeStep.command && copyFeedback.status === 'copied'
-                    ? <ClipboardCheck size={16} aria-hidden="true" />
-                    : <Clipboard size={16} aria-hidden="true" />}
-                  {copyFeedback && copyFeedback.command === activeStep.command && copyFeedback.status === 'copied' ? page.copied : page.copyCommand}
-                </button>
-              </div>
-            )}
-            {copyFeedback && copyFeedback.command === activeStep.command && (
-              <p className={`public-setup-copy-feedback${copyFeedback.status === 'error' ? ' is-error' : ''}`} role="status">
-                {copyFeedback.status === 'copied' ? page.copySuccess : page.copyError}
-              </p>
-            )}
-          </div>
-          {activeStep.images?.length > 0 && (
-            <div className="public-setup-images">
-              {activeStep.images.map((image) => (
-                <figure className="public-setup-image" key={image.src}>
-                  <a href={image.src} target="_blank" rel="noreferrer" aria-label={`${page.openImage}: ${image.caption}`}>
-                    <img src={image.src} alt={image.alt} loading="lazy" />
-                    <span><ExternalLink size={14} aria-hidden="true" />{page.openImage}</span>
-                  </a>
-                  <figcaption>{image.caption}</figcaption>
-                </figure>
-              ))}
+        {/* ── Asides ── */}
+        <div className="public-setup-tl-asides">
+          <aside className="public-setup-needs">
+            <div className="public-info-notice-icon"><Check size={19} aria-hidden="true" /></div>
+            <div>
+              <h2>{page.needsTitle}</h2>
+              <ul>
+                {page.needs.map((item) => <li key={item}><Check size={15} aria-hidden="true" /><span>{item}</span></li>)}
+              </ul>
             </div>
-          )}
-        </section>
-
-        <aside className="public-setup-needs">
-          <div className="public-info-notice-icon"><Check size={19} aria-hidden="true" /></div>
-          <div>
-            <h2>{page.needsTitle}</h2>
-            <ul>
-              {page.needs.map((item) => <li key={item}><Check size={15} aria-hidden="true" /><span>{item}</span></li>)}
-            </ul>
-          </div>
-        </aside>
-        <aside className="public-info-notice public-setup-warning">
-          <span className="public-info-notice-icon"><AlertTriangle size={19} aria-hidden="true" /></span>
-          <div><h2>{page.warningTitle}</h2><p>{page.warning}</p></div>
-        </aside>
+          </aside>
+          <aside className="public-info-notice public-setup-warning">
+            <span className="public-info-notice-icon"><AlertTriangle size={19} aria-hidden="true" /></span>
+            <div><h2>{page.warningTitle}</h2><p>{page.warning}</p></div>
+          </aside>
+        </div>
       </section>
     </main>
   );

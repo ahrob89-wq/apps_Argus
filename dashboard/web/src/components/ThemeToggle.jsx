@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 
 const STORAGE_KEY = 'argus-dashboard-theme';
@@ -58,12 +59,33 @@ export default function ThemeToggle({ language }) {
 
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    applyTheme(nextTheme);
     try {
       window.localStorage.setItem(STORAGE_KEY, nextTheme);
     } catch {
       // The selected appearance remains active for this session.
+    }
+
+    const applySwitch = () => {
+      setTheme(nextTheme);
+      applyTheme(nextTheme);
+    };
+
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotion && typeof document.startViewTransition === 'function') {
+      document.documentElement.classList.add('theme-curtain-transition');
+      const beam = document.createElement('div');
+      beam.className = 'theme-curtain-beam';
+      document.body.appendChild(beam);
+
+      const transition = document.startViewTransition(() => {
+        flushSync(applySwitch);
+      });
+      transition.finished.finally(() => {
+        document.documentElement.classList.remove('theme-curtain-transition');
+        beam.remove();
+      });
+    } else {
+      applySwitch();
     }
   };
 

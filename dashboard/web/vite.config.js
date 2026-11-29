@@ -12,6 +12,22 @@ export default defineConfig({
   build: {
     sourcemap: false,
     // Preserve light-dark() so the in-app theme toggle can override system preference.
-    cssTarget: 'chrome123'
+    cssTarget: 'chrome123',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
+            return 'vendor-charts';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
+          return undefined;
+        }
+      }
+    }
   }
 });

@@ -40,14 +40,14 @@ export default function SeverityBreakdownChart({ activity, language, t }) {
       </div>
       <div className="security-chart" role="img" aria-label={t.severityBreakdownDescription}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 14, right: 12, bottom: 2, left: 0 }}>
+          <BarChart data={data} margin={{ top: 14, right: 12, bottom: 2, left: 0 }} maxBarSize={36}>
             <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
             <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} minTickGap={18} />
             <YAxis allowDecimals={false} width={36} tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} />
             <Tooltip content={<SeverityTooltip t={t} />} cursor={{ fill: 'var(--chart-hover)' }} />
-            <Bar dataKey="info" name={t.severityInfo} stackId="severity" fill="var(--chart-info)" />
-            <Bar dataKey="warning" name={t.warning} stackId="severity" fill="var(--chart-warning)" />
-            <Bar dataKey="critical" name={t.critical} stackId="severity" fill="var(--chart-danger)" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="info" name={t.severityInfo} stackId="severity" fill="var(--rose-hi)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="warning" name={t.warning} stackId="severity" fill="var(--rose)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="critical" name={t.critical} stackId="severity" fill="var(--gold)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Archive, Check, CircleAlert, Gauge, Link2, LogOut, Menu, Shield, ShieldAlert, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Archive, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
-import { getGuildOverview } from '../lib/api.js';
+import { getCachedGuildOverview, getGuildOverview } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
 const SecurityActivityChart = lazy(() => import('./SecurityActivityChart.jsx'));
@@ -38,11 +38,18 @@ function botStatusTone(status) {
   return 'blue';
 }
 
-function Metric({ icon: Icon, tone, label, value, detail }) {
+function Metric({ icon: Icon, tone, label, value, detail, index = 0 }) {
   return (
-    <article className={`metric-card metric-${tone}`}>
-      <div className="metric-icon"><Icon size={18} aria-hidden="true" /></div>
-      <div className="metric-copy"><h3>{label}</h3><strong>{value}</strong><p title={detail}>{detail}</p></div>
+    <article className={`telemetry-cell telemetry-${tone}`} style={{ '--cell-index': index }}>
+      <div className="telemetry-cell-top">
+        <h3>{label}</h3>
+        <span className="telemetry-icon"><Icon size={17} strokeWidth={1.9} aria-hidden="true" /></span>
+      </div>
+      <div className="telemetry-value-row">
+        <span className="telemetry-pulse-dot" aria-hidden="true" />
+        <strong>{value}</strong>
+      </div>
+      <p className="telemetry-detail">{detail}</p>
     </article>
   );
 }
@@ -112,15 +119,27 @@ function RecentEvent({ event, language, t }) {
 }
 
 export default function GuildOverviewPage({ t, language, guild, user, siteAdmin, onNavigate, onSwitchServer, onSignOut, authBusy, onLanguageToggle, onSessionExpired }) {
-  const [overview, setOverview] = useState(null);
-  const [overviewState, setOverviewState] = useState('loading');
+  const initialCached = getCachedGuildOverview(guild.id);
+  const [overview, setOverview] = useState(initialCached);
+  const [overviewState, setOverviewState] = useState(initialCached ? 'refreshing' : 'loading');
   const [refreshToken, setRefreshToken] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const handledExpiry = useRef(false);
-  const lastData = useRef({ overview: null });
+  const lastData = useRef({ overview: initialCached });
   lastData.current = { overview };
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), []);
+
+  useEffect(() => {
+    const cached = getCachedGuildOverview(guild.id);
+    if (cached) {
+      setOverview(cached);
+      setOverviewState('refreshing');
+    } else {
+      setOverview(null);
+      setOverviewState('loading');
+    }
+  }, [guild.id]);
 
   useEffect(() => {
     const refreshIfVisible = () => {
@@ -190,11 +209,18 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line" />ARGUS COMMAND CENTER</div><h1>{t.securityOverview}</h1><p>{guild.name} · {t.liveSubtitle}</p></div>
             <div className="heading-actions">
-              <span className={`connection-badge ${botStatus === 'online' ? 'connected' : botStatus === 'offline' ? 'unavailable' : 'checking'}`}><span className={`status-indicator ${botStatus || 'muted'}`} />{t.botStatus}: {botStatusText(botStatus, t)}</span>
+              <span className={`connection-badge ${botStatus === 'online' ? 'connected' : botStatus === 'offline' ? 'unavailable' : 'checking'}`}>
+                <span className={`status-indicator ${botStatus || 'muted'}`} />
+                {botStatusText(botStatus, t)}
+              </span>
             </div>
           </div>
 
-          {overview?.generatedAt && <div className="live-data-window"><span>{t.generatedAt}: <time dateTime={overview.generatedAt}>{formatDashboardTimestamp(overview.generatedAt, language, t.timestampInvalid)}</time></span><span>{t.utcWindow}: <time dateTime={overview.dataWindow?.dayStartsAt}>{formatDashboardTimestamp(overview.dataWindow?.dayStartsAt, language, t.timestampInvalid)}</time></span></div>}
+          {overview?.generatedAt && (
+            <div className="live-data-window">
+              <span>{t.generatedAt}: <time dateTime={overview.generatedAt}>{formatDashboardTimestamp(overview.generatedAt, language, t.timestampInvalid)}</time></span>
+            </div>
+          )}
           {overviewState === 'error' && <p className="live-error-state" role="alert">{t.overviewUnavailable}</p>}
           {overviewState === 'stale' && <p className="live-stale-state" role="status">{t.staleData}</p>}
           {overviewState === 'loading' && <ContentSkeleton variant="overview" label={t.loadingOverview} />}
@@ -202,12 +228,12 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           {overview && (
             <>
               <section className="summary-section" aria-labelledby="live-summary-heading">
-                <div className="section-heading"><h2 id="live-summary-heading">{t.summary}</h2><span>{guild.id}</span></div>
-                <div className="metrics-grid">
-                  <Metric icon={Shield} tone={statusTone(protectionStatus)} label={t.protection} value={statusText(protectionStatus, t)} detail={protection?.maintenanceMode === true ? t.maintenanceDetail : protection?.guildEnabled === false ? t.serverBotDisabledDetail : botStatus === 'offline' ? t.botOffline : botStatus === 'online' ? t.serverEnabledDetail : t.controlUnknownDetail} />
-                  <Metric icon={Users} tone="amber" label={t.activeTracked} value={Number.isInteger(summary?.activeTrackedMembers) ? summary.activeTrackedMembers : '—'} detail={t.activeTrackedDetail} />
-                  <Metric icon={CircleAlert} tone="red" label={t.alerts} value={Number.isInteger(summary?.securityAlertsToday?.total) ? summary.securityAlertsToday.total : '—'} detail={`${t.critical}: ${Number.isInteger(summary?.securityAlertsToday?.critical) ? summary.securityAlertsToday.critical : '—'}`} />
-                  <Metric icon={Activity} tone={botStatusTone(botStatus)} label={t.botStatus} value={botStatusText(botStatus, t)} detail={heartbeatDetail} />
+                <div className="section-heading"><h2 id="live-summary-heading">{t.summary}</h2></div>
+                <div className="summary-telemetry-strip">
+                  <Metric index={0} icon={Shield} tone={statusTone(protectionStatus)} label={t.protection} value={statusText(protectionStatus, t)} detail={protection?.maintenanceMode === true ? t.maintenanceDetail : protection?.guildEnabled === false ? t.serverBotDisabledDetail : botStatus === 'offline' ? t.botOffline : botStatus === 'online' ? t.serverEnabledDetail : t.controlUnknownDetail} />
+                  <Metric index={1} icon={Users} tone="neutral" label={t.activeTracked} value={Number.isInteger(summary?.activeTrackedMembers) ? summary.activeTrackedMembers : '—'} detail={summary?.activeTrackedMembers === 0 ? (language === 'ar' ? 'لا توجد حسابات مشبوهة' : 'No suspicious accounts') : t.activeTrackedDetail} />
+                  <Metric index={2} icon={CircleAlert} tone={summary?.securityAlertsToday?.total > 0 ? 'alert' : 'green'} label={t.alerts} value={Number.isInteger(summary?.securityAlertsToday?.total) ? summary.securityAlertsToday.total : '—'} detail={summary?.securityAlertsToday?.total === 0 ? (language === 'ar' ? 'السيرفر آمن تماماً' : 'All clear · no incidents') : `${t.critical}: ${Number.isInteger(summary?.securityAlertsToday?.critical) ? summary.securityAlertsToday.critical : 0}`} />
+                  <Metric index={3} icon={ShieldAlert} tone={protection?.antiNuke ? 'green' : 'neutral'} label={language === 'ar' ? 'مكافحة التخريب' : 'Anti-Nuke Defense'} value={protection?.antiNuke ? (language === 'ar' ? 'نشط ومفعّل' : 'Armed & Active') : (language === 'ar' ? 'قيد المراقبة' : 'Monitoring')} detail={language === 'ar' ? 'حماية من الحذف الجماعي والتعديل' : 'Guards mass deletion and dangerous edits'} />
                 </div>
               </section>
 
@@ -216,12 +242,14 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
                   <div className="panel-heading security-analytics-heading">
                     <div><h2 id="security-analytics-heading">{t.securityAnalytics}</h2><p>{t.securityAnalyticsDetail}</p></div>
                   </div>
-                  <Suspense fallback={<ContentSkeleton variant="chart" label={t.loadingOverview} />}>
-                    <div className="security-analytics-grid">
+                  <div className="security-analytics-grid">
+                    <Suspense fallback={<ContentSkeleton variant="chart" label={t.loadingOverview} />}>
                       <SecurityActivityChart activity={overview.activity} language={language} t={t} />
+                    </Suspense>
+                    <Suspense fallback={<ContentSkeleton variant="chart" label={t.loadingOverview} />}>
                       <SeverityBreakdownChart activity={overview.activity} language={language} t={t} />
-                    </div>
-                  </Suspense>
+                    </Suspense>
+                  </div>
                   <table className="sr-only">
                     <caption>{t.analyticsDataTable}</caption>
                     <thead><tr><th scope="col">{t.date}</th><th scope="col">{t.eventCount}</th><th scope="col">{t.critical}</th><th scope="col">{t.warning}</th><th scope="col">{t.severityInfo}</th></tr></thead>

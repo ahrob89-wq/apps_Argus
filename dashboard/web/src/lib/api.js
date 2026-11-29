@@ -1,3 +1,29 @@
+const CACHE_TTL_MS = 45_000;
+const responseCache = new Map();
+const inflightRequests = new Map();
+
+export function invalidateApiCache(prefix = '') {
+  if (!prefix) {
+    responseCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(prefix)) responseCache.delete(key);
+  }
+}
+
+export function getCachedApiData(path, maxAgeMs = CACHE_TTL_MS) {
+  const entry = responseCache.get(path);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > maxAgeMs) return null;
+  return entry.data;
+}
+
+export function getCachedGuildOverview(guildId) {
+  if (!guildId) return null;
+  return getCachedApiData(`/api/v1/guilds/${encodeURIComponent(guildId)}/overview`);
+}
+
 export async function getAuthSession() {
   return requestJson('/api/v1/auth/session');
 }
@@ -12,12 +38,14 @@ export function getAdminControl(signal, page = 1, search = '') {
 }
 
 export function saveAdminControl(change) {
+  invalidateApiCache('/api/v1/admin/');
   return requestJson('/api/v1/admin/control', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change)
   });
 }
 
 export async function logoutFromDashboard() {
+  invalidateApiCache();
   return requestJson('/api/v1/auth/logout', {
     method: 'POST',
     credentials: 'include'
@@ -28,7 +56,26 @@ async function getAuthorizedJson(path, signal) {
   return requestJson(path, { signal });
 }
 
-async function requestJson(path, { method = 'GET', credentials = 'include', signal, headers = {}, body } = {}) {
+function raceWithAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+async function fetchJsonWithRetry(path, { method = 'GET', credentials = 'include', signal, headers = {}, body } = {}) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let response;
     try {
@@ -55,6 +102,28 @@ async function requestJson(path, { method = 'GET', credentials = 'include', sign
     throw new Error(payload?.error?.code || 'request-failed');
   }
   throw new Error('request-failed');
+}
+
+async function requestJson(path, options = {}) {
+  const method = options.method || 'GET';
+  if (method !== 'GET') {
+    return fetchJsonWithRetry(path, options);
+  }
+
+  let pending = inflightRequests.get(path);
+  if (!pending) {
+    pending = fetchJsonWithRetry(path, { ...options, signal: undefined })
+      .then((payload) => {
+        responseCache.set(path, { data: payload, ts: Date.now() });
+        return payload;
+      })
+      .finally(() => {
+        inflightRequests.delete(path);
+      });
+    inflightRequests.set(path, pending);
+  }
+
+  return raceWithAbort(pending, options.signal);
 }
 
 export function getGuilds(signal) {
@@ -98,6 +167,7 @@ export function getGuildAccessPolicy(guildId, signal) {
 }
 
 export function postGuildAction(guildId, action) {
+  invalidateApiCache(`/api/v1/guilds/${encodeURIComponent(guildId)}/`);
   return requestJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/actions`, {
     method: 'POST',
     headers: {
@@ -115,4 +185,22 @@ export function getGuildEvents(guildId, { page = 1, limit = 25, severity, type, 
   if (from) query.set('from', from);
   if (to) query.set('to', to);
   return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/events?${query}`, signal);
+}
+
+export function prefetchGuildPageData(guildId, pageKey) {
+  if (!guildId) return;
+  const encoded = encodeURIComponent(guildId);
+  const pathMap = {
+    overview: `/api/v1/guilds/${encoded}/overview`,
+    analytics: `/api/v1/guilds/${encoded}/overview`,
+    tracking: `/api/v1/guilds/${encoded}/tracking?page=1&limit=25`,
+    members: `/api/v1/guilds/${encoded}/members?type=all&limit=25`,
+    events: `/api/v1/guilds/${encoded}/events?page=1&limit=25`,
+    settings: `/api/v1/guilds/${encoded}/settings`,
+    backups: `/api/v1/guilds/${encoded}/backups?page=1&limit=25`,
+    permissions: `/api/v1/guilds/${encoded}/access-policy`
+  };
+  const target = pathMap[pageKey];
+  if (!target || getCachedApiData(target, 20_000) || inflightRequests.has(target)) return;
+  void requestJson(target).catch(() => {});
 }

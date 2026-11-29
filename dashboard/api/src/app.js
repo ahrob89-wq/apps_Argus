@@ -3,12 +3,15 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import compress from '@fastify/compress';
+import etag from '@fastify/etag';
 import config from './config.js';
 import { checkDatabaseConnection } from './services/supabase.js';
 import { createDiscordOAuth } from './services/auth/discordOAuth.js';
 import { createBotHeartbeatTracker } from './services/botHeartbeat.js';
 import { createBotControlDeliveryTracker } from './services/botControlDelivery.js';
 import { createDashboardReadService, DashboardReadError } from './services/dashboardRead.js';
+import { invalidateDashboardReadCache } from './services/dashboardRead.js';
 import { supabase } from './services/supabase.js';
 
 const CONTROL_FEATURES = ['antiNuke', 'raidDefense', 'tracking', 'linkScanning', 'verification', 'backups', 'alerts'];
@@ -63,6 +66,11 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     contentSecurityPolicy: false,
     crossOriginResourcePolicy: { policy: 'same-site' }
   });
+  // Automatic ETag generation must run before compression so ETags are computed
+  // on uncompressed payloads and 304 responses skip compression work.
+  app.register(etag);
+  // Compress responses >= 512 bytes (gzip preferred, deflate fallback)
+  app.register(compress, { global: true, threshold: 512, encodings: ['gzip', 'deflate'] });
   app.register(cors, {
     origin: (origin, callback) => callback(null, origin === config.webOrigin ? origin : false),
     methods: ['GET', 'POST', 'OPTIONS'],
@@ -71,7 +79,9 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
   app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
 
-  authService.registerRoutes(app);
+  // Register routes after plugins finish booting so onRoute hooks (e.g. @fastify/compress) attach to every route
+  app.after(() => {
+    authService.registerRoutes(app);
 
   app.post('/api/v1/bot/heartbeat', {
     config: { rateLimit: { max: 12, timeWindow: '1 minute' } }
@@ -201,11 +211,14 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       request.log.warn({ event: 'admin_control_write_failed', scope }, 'Control change and audit transaction failed');
       return reply.code(503).send({ error: { code: 'CONTROL_WRITE_FAILED', message: 'The control change and its audit record could not be saved.' } });
     }
+    invalidateDashboardReadCache(scope === 'guild' ? targetId : undefined);
     return { saved: true, state: write.data };
   });
 
   app.get('/api/v1/guilds/:guildId/overview', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    // Allow browser/CDN to serve stale for up to 10s while revalidating
+    reply.header('cache-control', 'private, max-age=5, stale-while-revalidate=10');
+    reply.header('vary', 'cookie');
     const overview = await app.dashboardRead.getOverview({
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId
@@ -220,7 +233,8 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.get('/api/v1/guilds/:guildId/tracking', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    reply.header('cache-control', 'private, no-cache');
+    reply.header('vary', 'cookie');
     return app.dashboardRead.listActiveTracking({
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId,
@@ -229,7 +243,8 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.get('/api/v1/guilds/:guildId/access-policy', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    reply.header('cache-control', 'private, no-cache');
+    reply.header('vary', 'cookie');
     const sessionId = authService.getSessionIdFromRequest(request);
     const guildId = request.params?.guildId;
     if (!authService.getSession(sessionId)) {
@@ -312,6 +327,9 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       const result = await bridgeResponse.json().catch(() => null);
       if (!result || typeof result !== 'object') {
         return reply.code(502).send({ error: { code: 'ACTION_BRIDGE_INVALID_RESPONSE', message: 'Argus could not confirm the action result. Refresh before retrying.' } });
+      }
+      if (bridgeResponse.ok) {
+        invalidateDashboardReadCache(guildId);
       }
       return reply.code(bridgeResponse.status).send(result);
     } catch (error) {
@@ -410,6 +428,9 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       if (!result || typeof result !== 'object') {
         return reply.code(502).send({ error: { code: 'ACTION_BRIDGE_INVALID_RESPONSE', message: 'Argus could not confirm the action result. Refresh before retrying.' } });
       }
+      if (bridgeResponse.ok) {
+        invalidateDashboardReadCache(guildId);
+      }
       return reply.code(bridgeResponse.status).send(result);
     } catch (error) {
       if (error?.name === 'DiscordSessionExpiredError') {
@@ -421,7 +442,8 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.get('/api/v1/guilds/:guildId/events', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    reply.header('cache-control', 'private, no-cache');
+    reply.header('vary', 'cookie');
     return app.dashboardRead.listSecurityEvents({
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId,
@@ -430,7 +452,8 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.get('/api/v1/guilds/:guildId/settings', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    reply.header('cache-control', 'private, no-cache');
+    reply.header('vary', 'cookie');
     return app.dashboardRead.getGuildSettings({
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId
@@ -506,7 +529,8 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.get('/api/v1/guilds/:guildId/backups', async (request, reply) => {
-    reply.header('cache-control', 'no-store');
+    reply.header('cache-control', 'private, no-cache');
+    reply.header('vary', 'cookie');
     return app.dashboardRead.listBackups({
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId,
@@ -556,6 +580,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   });
 
   app.setErrorHandler(async (error, request, reply) => {
+    reply.header('cache-control', 'no-store');
     if (error instanceof DashboardReadError) {
       app.log.warn({
         code: error.code,
@@ -572,6 +597,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
         message: error.statusCode && error.statusCode < 500 ? 'The request could not be processed.' : 'The service could not complete the request.'
       }
     });
+  });
   });
 
   return app;

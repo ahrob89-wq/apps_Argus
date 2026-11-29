@@ -1,31 +1,20 @@
-export default function ArgusMark({ size = 21 }) {
+export default function ArgusMark({ size = 22, className = '' }) {
   return (
     <svg
-      className="argus-mark-art"
+      className={`argus-mark-art ${className}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      fill="currentColor"
+      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <path d="M12 2.5 20 6v5.1c0 5.1-3.2 8.6-8 10.4-4.8-1.8-8-5.3-8-10.4V6l8-3.5Z" />
-      <text
-        x="12"
-        y="13.2"
-        fill="currentColor"
-        stroke="none"
-        textAnchor="middle"
-        fontFamily="system-ui, sans-serif"
-        fontSize="5.1"
-        fontWeight="800"
-        letterSpacing=".15"
-      >
-        V.1
-      </text>
+      {/* Sharp raven silhouette: prominent beak, sleek head, angled wing & pointed tail */}
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M14.2 3.2C12.3 3.2 10.9 4.5 10.4 6.2L4.2 9.4C6.1 10.2 7.4 11 8.3 12.1L2.2 18.6L6.8 17.2L4.6 21L11.4 16.2C14.3 15.6 16.2 13.3 16.4 10.1L16.5 9.1L22.2 7.2L17.1 5.2C16.5 3.9 15.5 3.2 14.2 3.2ZM14.6 5.5C15.1 5.5 15.5 5.9 15.5 6.4C15.5 6.9 15.1 7.3 14.6 7.3C14.1 7.3 13.7 6.9 13.7 6.4C13.7 5.9 14.1 5.5 14.6 5.5Z"
+      />
     </svg>
   );
 }

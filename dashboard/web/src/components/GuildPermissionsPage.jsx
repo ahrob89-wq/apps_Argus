@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, LockKeyhole, LogOut, Menu, Plus, RefreshCw, Save, Search, Shield, Trash2, Users, UserRound } from 'lucide-react';
+import { AlertCircle, Check, LockKeyhole, LogOut, Menu, Plus, RefreshCw, RotateCcw, Save, Search, Shield, Sparkles, Trash2, Users, UserRound, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import { showRavenToast } from './RavenToast.jsx';
 import { getGuildAccessPolicy, getGuildMembers, postGuildAction } from '../lib/api.js';
 import './GuildPermissionsPage.css';
 
@@ -19,6 +20,13 @@ const PAGE_PERMISSIONS = [
   { key: 'settings.manage', group: 'configuration' },
   { key: 'protection.manage', group: 'configuration' }
 ];
+
+const PERMISSION_PRESETS = {
+  viewer: PAGE_PERMISSIONS.filter((item) => item.group === 'read').map((item) => item.key),
+  moderator: PAGE_PERMISSIONS.filter((item) => item.group === 'read' || item.group === 'actions').map((item) => item.key),
+  full: PAGE_PERMISSIONS.map((item) => item.key),
+  none: []
+};
 
 const permissionCopyKeys = {
   'overview.view': 'roleView',
@@ -89,7 +97,16 @@ const copyByLanguage = {
     defaultPolicy: 'Custom permissions do not grant Discord permissions. High-impact backup restoration and backup deletion remain restricted to the server owner.',
     refresh: 'Refresh',
     accessSaved: 'Saved',
-    close: 'Close'
+    close: 'Close',
+    presetViewer: 'Viewer only',
+    presetMod: 'Moderator',
+    presetFull: 'Full access',
+    presetClear: 'Clear',
+    selectGroup: 'All',
+    clearGroup: 'None',
+    discard: 'Discard',
+    clearSearch: 'Clear',
+    grantCount: (count, total) => `${count} / ${total} permissions`
   },
   ar: {
     title: 'صلاحيات لوحة التحكم',
@@ -145,7 +162,16 @@ const copyByLanguage = {
     defaultPolicy: 'الصلاحيات المخصصة لا تمنح صلاحيات Discord. استعادة النسخ الاحتياطية وحذفها يظلان متاحين لمالك السيرفر فقط.',
     refresh: 'تحديث',
     accessSaved: 'تم الحفظ',
-    close: 'إغلاق'
+    close: 'إغلاق',
+    presetViewer: 'مشاهد فقط',
+    presetMod: 'مشرف',
+    presetFull: 'كامل الصلاحيات',
+    presetClear: 'مسح الكل',
+    selectGroup: 'الكل',
+    clearGroup: 'إلغاء',
+    discard: 'تراجع',
+    clearSearch: 'مسح',
+    grantCount: (count, total) => `${count} / ${total} صلاحية`
   }
 };
 
@@ -184,6 +210,7 @@ export default function GuildPermissionsPage({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const handledExpiry = useRef(false);
+  const savedPolicyRef = useRef({ enabled: false, entries: [] });
 
   const loadPolicy = useCallback(async (signal) => {
     setPageState('loading');
@@ -210,10 +237,12 @@ export default function GuildPermissionsPage({
     }
 
     const loadedPolicy = policyResult.value?.policy;
-    setPolicy({
+    const normalized = {
       enabled: loadedPolicy?.enabled === true,
       entries: Array.isArray(loadedPolicy?.entries) ? loadedPolicy.entries : []
-    });
+    };
+    savedPolicyRef.current = normalized;
+    setPolicy(normalized);
     setDirty(false);
     setSaveState('');
     if (optionsResult.status === 'fulfilled') {
@@ -289,13 +318,48 @@ export default function GuildPermissionsPage({
       entries: current.entries.map((entry) => {
         if (subjectKey(entry.subjectType, entry.subjectId) !== entryKey) return entry;
         const nextPermissions = checked
-          ? [...entry.permissions, permission]
+          ? [...new Set([...entry.permissions, permission])]
           : entry.permissions.filter((value) => value !== permission);
         return { ...entry, permissions: nextPermissions };
       })
     }));
     setSaveState('');
     setDirty(true);
+  };
+
+  const applyPreset = (entryKey, presetKeys) => {
+    setPolicy((current) => ({
+      ...current,
+      entries: current.entries.map((entry) => (
+        subjectKey(entry.subjectType, entry.subjectId) === entryKey
+          ? { ...entry, permissions: [...presetKeys] }
+          : entry
+      ))
+    }));
+    setSaveState('');
+    setDirty(true);
+  };
+
+  const toggleGroupPermissions = (entryKey, group, selectAll) => {
+    const groupKeys = PAGE_PERMISSIONS.filter((item) => item.group === group).map((item) => item.key);
+    setPolicy((current) => ({
+      ...current,
+      entries: current.entries.map((entry) => {
+        if (subjectKey(entry.subjectType, entry.subjectId) !== entryKey) return entry;
+        const nextPermissions = selectAll
+          ? [...new Set([...entry.permissions, ...groupKeys])]
+          : entry.permissions.filter((value) => !groupKeys.includes(value));
+        return { ...entry, permissions: nextPermissions };
+      })
+    }));
+    setSaveState('');
+    setDirty(true);
+  };
+
+  const discardChanges = () => {
+    setPolicy(savedPolicyRef.current);
+    setDirty(false);
+    setSaveState('');
   };
 
   const removeEntry = (entryKey) => {
@@ -317,16 +381,20 @@ export default function GuildPermissionsPage({
         accessPolicyEnabled: policy.enabled,
         accessPolicyEntries: policy.entries
       });
+      savedPolicyRef.current = { enabled: policy.enabled, entries: policy.entries };
       setDirty(false);
       setSaveState('saved');
+      showRavenToast(copy.saved, 'success');
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
         handledExpiry.current = true;
         onSessionExpired();
         return;
       }
-      setErrorCode(error.message || 'ACCESS_POLICY_SAVE_FAILED');
+      const code = error.message || 'ACCESS_POLICY_SAVE_FAILED';
+      setErrorCode(code);
       setSaveState('error');
+      showRavenToast(copy.saveFailed(code), 'error');
     } finally {
       setSaving(false);
     }
@@ -427,8 +495,17 @@ export default function GuildPermissionsPage({
                   <form onSubmit={onSearchMembers}>
                     <label htmlFor="permissions-member-search">{copy.searchUsers}</label>
                     <div className="permissions-add-control">
-                      <div className="permissions-search-field"><Search size={15} /><input id="permissions-member-search" type="search" maxLength={80}
-                        value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder={copy.searchUsers} /></div>
+                      <div className="permissions-search-field">
+                        <Search size={15} />
+                        <input id="permissions-member-search" type="search" maxLength={80}
+                          value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder={copy.searchUsers} />
+                        {memberQuery && (
+                          <button type="button" className="permissions-search-clear" aria-label={copy.clearSearch}
+                            onClick={() => { setMemberQuery(''); setMemberSearch(''); setMemberMatches([]); }}>
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
                       <button type="submit" className="permissions-secondary-button" disabled={searching || !memberQuery.trim()}>
                         <Search size={15} />{searching ? '…' : copy.search}
                       </button>
@@ -462,41 +539,73 @@ export default function GuildPermissionsPage({
                         <span className={`permissions-subject-icon ${entry.subjectType}`}>
                           {entry.subjectType === 'role' ? <Users size={17} /> : <UserRound size={17} />}
                         </span>
-                        <div><strong>{getSubjectName(entry, roles, members, copy)}</strong>
+                        <div>
+                          <div className="permissions-grant-title-row">
+                            <strong>{getSubjectName(entry, roles, members, copy)}</strong>
+                            <span className="permissions-grant-count">{copy.grantCount(entry.permissions.length, PAGE_PERMISSIONS.length)}</span>
+                          </div>
                           <small>{entry.subjectType === 'role' ? copy.role : copy.member} · {entry.subjectId}</small>
                         </div>
                       </div>
-                      <button type="button" className="permissions-remove-button" onClick={() => removeEntry(key)} aria-label={`${copy.remove}: ${entry.subjectId}`}>
-                        <Trash2 size={16} /><span>{copy.remove}</span>
-                      </button>
+                      <div className="permissions-grant-actions">
+                        <div className="permissions-presets" role="group" aria-label={copy.grants}>
+                          <button type="button" onClick={() => applyPreset(key, PERMISSION_PRESETS.viewer)}><Sparkles size={11} />{copy.presetViewer}</button>
+                          <button type="button" onClick={() => applyPreset(key, PERMISSION_PRESETS.moderator)}>{copy.presetMod}</button>
+                          <button type="button" onClick={() => applyPreset(key, PERMISSION_PRESETS.full)}>{copy.presetFull}</button>
+                          <button type="button" onClick={() => applyPreset(key, PERMISSION_PRESETS.none)}>{copy.presetClear}</button>
+                        </div>
+                        <button type="button" className="permissions-remove-button" onClick={() => removeEntry(key)} aria-label={`${copy.remove}: ${entry.subjectId}`}>
+                          <Trash2 size={15} /><span>{copy.remove}</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="permissions-groups">
-                      {['read', 'actions', 'configuration'].map((group) => <fieldset key={group} className="permissions-group">
-                        <legend>{copy[group]}</legend>
-                        {PAGE_PERMISSIONS.filter((permission) => permission.group === group).map(({ key: permission }) =>
-                          <label key={permission} className="permissions-check">
-                            <input type="checkbox" checked={entry.permissions.includes(permission)}
-                              onChange={(event) => togglePermission(key, permission, event.target.checked)} />
-                            <span className="permissions-check-box"><Check size={12} /></span>
-                            <span>{copy[permissionCopyKeys[permission]] || permission}</span>
-                          </label>
-                        )}
-                      </fieldset>)}
+                      {['read', 'actions', 'configuration'].map((group) => {
+                        const groupPerms = PAGE_PERMISSIONS.filter((permission) => permission.group === group);
+                        const allChecked = groupPerms.every((item) => entry.permissions.includes(item.key));
+                        return <fieldset key={group} className="permissions-group">
+                          <div className="permissions-group-head">
+                            <legend>{copy[group]}</legend>
+                            <button
+                              type="button"
+                              className="permissions-group-toggle"
+                              onClick={() => toggleGroupPermissions(key, group, !allChecked)}
+                            >
+                              {allChecked ? copy.clearGroup : copy.selectGroup}
+                            </button>
+                          </div>
+                          {groupPerms.map(({ key: permission }) =>
+                            <label key={permission} className="permissions-check">
+                              <input type="checkbox" checked={entry.permissions.includes(permission)}
+                                onChange={(event) => togglePermission(key, permission, event.target.checked)} />
+                              <span className="permissions-check-box"><Check size={12} /></span>
+                              <span>{copy[permissionCopyKeys[permission]] || permission}</span>
+                            </label>
+                          )}
+                        </fieldset>;
+                      })}
                     </div>
                   </article>;
                 })}
               </div>
             </section>
 
-            <div className="permissions-save-bar panel">
+            <div className={`permissions-save-bar panel${dirty ? ' is-dirty' : ''}`}>
               <div aria-live="polite">
                 {saveState === 'saved' ? <span className="permissions-saved"><Check size={16} />{copy.saved}</span>
                   : saveState === 'error' ? <span className="permissions-save-error">{copy.saveFailed(errorCode)}</span>
                     : dirty ? <span className="permissions-save-hint">{copy.dirty}</span> : null}
               </div>
-              <button type="button" className="permissions-primary-button" onClick={savePolicy} disabled={saving || showLoading}>
-                <Save size={16} />{saving ? copy.saving : copy.save}
-              </button>
+              <div className="permissions-save-actions">
+                {dirty && (
+                  <button type="button" className="permissions-secondary-button" onClick={discardChanges} disabled={saving}>
+                    <RotateCcw size={14} />{copy.discard}
+                  </button>
+                )}
+                <button type="button" className="permissions-primary-button" onClick={savePolicy} disabled={saving || showLoading}>
+                  <Save size={16} />{saving ? copy.saving : copy.save}
+                </button>
+              </div>
             </div>
           </>}
         </main>

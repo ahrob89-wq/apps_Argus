@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clock3, Filter, LogOut, Menu, Shield, Users } from 'lucide-react';
+import { Check, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Shield, Users } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import { showRavenToast } from './RavenToast.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildTracking, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
@@ -72,12 +73,18 @@ function TrackingActions({ entry, t, onAction, busy, feedback }) {
   );
 }
 
-function TrackingEntry({ entry, now, language, t, onAction, actionState }) {
+function TrackingEntry({ entry, now, language, t, onAction, actionState, copiedId, onCopy }) {
   return (
     <article className="tracking-entry">
       <div className="tracking-entry-heading">
         <span className="tracking-entry-icon"><Users size={17} aria-hidden="true" /></span>
-        <div className="tracking-entry-member"><span>{t.discordUserId}</span><code dir="ltr">{entry.userId}</code></div>
+        <div className="tracking-entry-member">
+          <span>{t.discordUserId}</span>
+          <button type="button" className={`tracking-id-copy${copiedId === entry.userId ? ' is-copied' : ''}`} onClick={() => onCopy(entry.userId)}>
+            <code dir="ltr">{entry.userId}</code>
+            {copiedId === entry.userId ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+          </button>
+        </div>
         <span className="tracking-score"><span>{t.score}</span><strong>{Number.isFinite(entry.score) ? entry.score : '—'}</strong></span>
       </div>
       <div className="tracking-entry-details">
@@ -110,9 +117,18 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
   const [refreshToken, setRefreshToken] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [actionState, setActionState] = useState(null);
+  const [copiedId, setCopiedId] = useState('');
   const handledExpiry = useRef(false);
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), []);
+  const onCopy = async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedId(value);
+      showRavenToast(language === 'ar' ? 'تم نسخ المعرّف.' : 'Copied to clipboard.', 'success', 2400);
+      window.setTimeout(() => setCopiedId(''), 2000);
+    } catch {}
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
@@ -190,6 +206,7 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
         ? `${t.actionSucceeded} ${response.dmSent ? t.jailDmSent : t.jailDmFailed}`
         : t.actionSucceeded;
       setActionState({ userId: targetId, status: 'success', success: true, message });
+      showRavenToast(message, 'success');
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -197,12 +214,14 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
         onSessionExpired();
         return;
       }
+      const failMessage = t.actionFailed(error.message);
       setActionState({
         userId: targetId,
         status: 'error',
         success: false,
-        message: t.actionFailed(error.message)
+        message: failMessage
       });
+      showRavenToast(failMessage, 'error', 5000);
       refresh();
     }
   };
@@ -228,29 +247,46 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
         <main className="page-content live-tracking-page">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line" />ARGUS WORKSPACE</div><h1>{t.tracking}</h1><p>{guild.name} · {t.trackingSubtitle}</p></div>
-            <div className="heading-actions"><span className="connection-badge"><span className="status-indicator muted" />{language === 'ar' ? 'تحديث تلقائي كل 30 ثانية' : 'Auto-updates every 30 seconds'}</span></div>
+            <div className="heading-actions">
+              <span className="connection-badge connected"><span className="status-indicator online" />{language === 'ar' ? 'تحديث تلقائي كل 30 ثانية' : 'Auto-updates every 30 seconds'}</span>
+              <button className="refresh-button" type="button" onClick={refresh} disabled={['loading', 'refreshing'].includes(state)}>
+                <RefreshCw size={14} aria-hidden="true" className={state === 'refreshing' ? 'analytics-refreshing' : ''} />
+                <span>{t.refresh || (language === 'ar' ? 'تحديث' : 'Refresh')}</span>
+              </button>
+            </div>
           </div>
 
           <form className="tracking-filters panel" onSubmit={onApplyFilters}>
-            <div className="tracking-filter-title"><Filter size={16} aria-hidden="true" /><div><h2>{t.filters}</h2><p>{t.trackingFilterDescription}</p></div></div>
+            <div className="tracking-filter-title"><span className="tracking-filter-badge"><Filter size={15} aria-hidden="true" /></span><div><h2>{t.filters}</h2><p>{t.trackingFilterDescription}</p></div></div>
             <label><span>{t.minimumScore}</span><input type="number" inputMode="numeric" min="0" max="999999999" step="1" value={filterInput.minScore} onChange={(event) => setFilterInput((value) => ({ ...value, minScore: event.target.value }))} placeholder={t.anyScore} /></label>
             <label><span>{t.discordUserId}</span><input type="text" inputMode="numeric" dir="ltr" maxLength="24" pattern="[0-9]{1,24}" value={filterInput.userId} onChange={(event) => setFilterInput((value) => ({ ...value, userId: event.target.value.replace(/\D/g, '') }))} placeholder={t.userIdPlaceholder} /></label>
             <label><span>{t.rowsPerPage}</span><select value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); setResult(null); }}>{PAGE_LIMITS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-            <div className="tracking-filter-actions"><button className="refresh-button" type="submit"><Filter size={14} aria-hidden="true" />{t.applyFilters}</button><button className="tracking-reset-button" type="button" onClick={onResetFilters}>{t.resetFilters}</button></div>
+            <div className="tracking-filter-actions"><button className="refresh-button tracking-apply-btn" type="submit"><Filter size={14} aria-hidden="true" />{t.applyFilters}</button><button className="tracking-reset-button" type="button" onClick={onResetFilters} disabled={!filters.userId && !filters.minScore && !filterInput.userId && !filterInput.minScore}>{t.resetFilters}</button></div>
           </form>
 
           {state === 'loading' && <ContentSkeleton variant="list" label={t.loadingTracking} />}
           {state === 'refreshing' && <p className="live-stale-state" role="status">{t.refreshingTracking}</p>}
           {state === 'error' && <div className="live-error-state" role="alert"><p>{t.trackingUnavailable}</p><button className="tracking-reset-button" type="button" onClick={refresh}>{t.retry}</button></div>}
           {state === 'stale-error' && <div className="live-stale-state" role="status"><p>{t.staleData}</p><button className="tracking-reset-button" type="button" onClick={refresh}>{t.retry}</button></div>}
-          {state === 'denied' && <div className="tracking-empty panel" role="alert"><Shield size={20} aria-hidden="true" /><h2>{t.trackingDeniedTitle}</h2><p>{t.trackingDeniedDescription}</p><button className="tracking-reset-button" type="button" onClick={() => onNavigate('/guilds')}>{t.switchServer}</button></div>}
+          {state === 'denied' && <div className="tracking-empty panel" role="alert"><span className="tracking-empty-icon"><Shield size={22} aria-hidden="true" /></span><h2>{t.trackingDeniedTitle}</h2><p>{t.trackingDeniedDescription}</p><button className="tracking-reset-button" type="button" onClick={() => onNavigate('/guilds')}>{t.switchServer}</button></div>}
 
-          {['ready', 'refreshing', 'stale-error'].includes(state) && entries.length === 0 && <div className="tracking-empty panel"><Users size={20} aria-hidden="true" /><h2>{t.noActiveTracking}</h2><p>{filters.userId || filters.minScore ? t.noTrackingMatches : t.noTrackingDescription}</p><button className="tracking-reset-button" type="button" onClick={onResetFilters}>{t.resetFilters}</button></div>}
+          {['ready', 'refreshing', 'stale-error'].includes(state) && entries.length === 0 && (
+            <div className="tracking-empty panel">
+              <span className="tracking-empty-icon"><Users size={22} aria-hidden="true" /></span>
+              <h2>{t.noActiveTracking}</h2>
+              <p>{filters.userId || filters.minScore ? t.noTrackingMatches : t.noTrackingDescription}</p>
+              {filters.userId || filters.minScore ? (
+                <button className="tracking-reset-button" type="button" onClick={onResetFilters}>{t.resetFilters}</button>
+              ) : (
+                <button className="tracking-reset-button" type="button" onClick={refresh}>{t.refresh || (language === 'ar' ? 'تحديث' : 'Refresh')}</button>
+              )}
+            </div>
+          )}
 
           {['ready', 'refreshing', 'stale-error'].includes(state) && entries.length > 0 && (
             <section aria-labelledby="tracking-list-heading">
               <div className="tracking-list-heading"><div><h2 id="tracking-list-heading">{t.activeTracking}</h2><p>{t.trackingPageLabel(pageNumber, result?.limit || limit)}</p></div><span className="live-event-count">{entries.length}</span></div>
-              <div className="tracking-entry-list">{entries.map((entry) => <TrackingEntry key={entry.id} entry={entry} now={now} language={language} t={t} onAction={onTrackingAction} actionState={actionState} />)}</div>
+              <div className="tracking-entry-list">{entries.map((entry) => <TrackingEntry key={entry.id} entry={entry} now={now} language={language} t={t} onAction={onTrackingAction} actionState={actionState} copiedId={copiedId} onCopy={onCopy} />)}</div>
             </section>
           )}
 

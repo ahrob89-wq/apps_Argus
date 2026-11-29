@@ -3,7 +3,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
-  Bot,
   Check,
   Clock3,
   LogOut,
@@ -28,6 +27,7 @@ import {
   YAxis
 } from 'recharts';
 import AppSidebar from './AppSidebar.jsx';
+import ArgusMark from './ArgusMark.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildOverview } from '../lib/api.js';
@@ -64,6 +64,7 @@ const analyticsCopy = {
     allSignals: 'All events',
     severityMix: 'Bot & server activity',
     severityMixDetail: 'Live bot status and real activity signals from this server.',
+    activityFilterHint: 'Click a signal node to filter recent events',
     expandActivity: 'Enlarge activity view',
     closeActivity: 'Close activity view',
     activityDialogEyebrow: 'LIVE SERVER OVERVIEW',
@@ -129,6 +130,7 @@ const analyticsCopy = {
     allSignals: 'كل الأحداث',
     severityMix: 'نشاط البوت والسيرفر',
     severityMixDetail: 'حالة البوت وإشارات النشاط الفعلية لهذا السيرفر.',
+    activityFilterHint: 'اضغط على أي إشارة لتصفية الأحداث الحديثة',
     expandActivity: 'تكبير عرض النشاط',
     closeActivity: 'إغلاق عرض النشاط',
     activityDialogEyebrow: 'نظرة مباشرة على السيرفر',
@@ -194,15 +196,20 @@ function formatNumber(value, language) {
   return new Intl.NumberFormat(language === 'ar' ? 'ar' : 'en').format(value);
 }
 
-function AnalyticsMetric({ icon: Icon, tone, label, value, detail }) {
+function AnalyticsMetric({ icon: Icon, tone, label, value, detail, share = 0, shareLabel = '', index = 0 }) {
+  const clampedShare = Math.max(0, Math.min(100, share));
   return (
-    <article className={`metric-card metric-${tone} analytics-metric`}>
-      <div className="metric-icon"><Icon size={18} aria-hidden="true" /></div>
-      <div className="metric-copy">
+    <article className={`analytics-kpi-cell analytics-kpi-${tone}`} style={{ '--kpi-index': index, '--kpi-share': `${clampedShare}%` }}>
+      <div className="analytics-kpi-top">
         <h3>{label}</h3>
-        <strong>{value}</strong>
-        <p>{detail}</p>
+        <span className="analytics-kpi-icon"><Icon size={16} strokeWidth={1.9} aria-hidden="true" /></span>
       </div>
+      <div className="analytics-kpi-value-row">
+        <strong>{value}</strong>
+        {shareLabel && <span className="analytics-kpi-share">{shareLabel}</span>}
+      </div>
+      <p className="analytics-kpi-detail">{detail}</p>
+      <span className="analytics-kpi-meter" aria-hidden="true"><b /></span>
     </article>
   );
 }
@@ -219,23 +226,12 @@ function TrendTooltip({ active, payload, label, copy, language, metricLabel }) {
 
 function ServerActivityDiagram({ copy, t, language, totals, activeTracked, botStatus, severityFilter, onSelectSeverity, expanded = false }) {
   return (
-    <div className={`analytics-activity-diagram${expanded ? ' is-expanded' : ''}`} role="group" aria-label={copy.distributionDescription}>
+    <div className={`analytics-activity-diagram${expanded ? ' is-expanded' : ''}${severityFilter ? ' has-filter' : ''}`} role="group" aria-label={copy.distributionDescription}>
       <svg className="analytics-activity-connections" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {expanded ? (
-          <>
-            <path className="connection-critical" d="M50 50 Q33 32 17 22" />
-            <path className="connection-warning" d="M50 50 Q67 32 83 22" />
-            <path className="connection-info" d="M50 50 Q33 68 17 78" />
-            <path className="connection-tracking" d="M50 50 Q67 68 83 78" />
-          </>
-        ) : (
-          <>
-            <line className="connection-critical" x1="50" y1="50" x2="17" y2="22" />
-            <line className="connection-warning" x1="50" y1="50" x2="83" y2="22" />
-            <line className="connection-info" x1="50" y1="50" x2="17" y2="78" />
-            <line className="connection-tracking" x1="50" y1="50" x2="83" y2="78" />
-          </>
-        )}
+        <path className={`connection-critical${severityFilter === 'critical' ? ' is-highlighted' : ''}`} d="M50 50 Q33 32 17 22" />
+        <path className={`connection-warning${severityFilter === 'warning' ? ' is-highlighted' : ''}`} d="M50 50 Q67 32 83 22" />
+        <path className={`connection-info${severityFilter === 'info' ? ' is-highlighted' : ''}`} d="M50 50 Q33 68 17 78" />
+        <path className="connection-tracking" d="M50 50 Q67 68 83 78" />
       </svg>
       {expanded && (
         <>
@@ -280,7 +276,8 @@ function ServerActivityDiagram({ copy, t, language, totals, activeTracked, botSt
         <strong>{activeTracked === null ? '—' : formatNumber(activeTracked, language)}</strong>
       </div>
       <div className={`analytics-activity-core bot-${botStatus}`}>
-        <span className="analytics-bot-icon"><Bot size={23} aria-hidden="true" /></span>
+        <span className="analytics-core-radar" aria-hidden="true" />
+        <span className="analytics-bot-icon"><ArgusMark size={expanded ? 28 : 20} /></span>
         <strong>ARGUS</strong>
         <span className="analytics-bot-status">
           <i aria-hidden="true" />
@@ -480,11 +477,56 @@ export default function GuildAnalyticsPage({
 
           {overview && (
             <>
-              <section className="metrics-grid analytics-metrics" aria-label={copy.title}>
-                <AnalyticsMetric icon={Activity} tone="blue" label={copy.totalEvents} value={totals ? formatNumber(totals.total, language) : '—'} detail={copy.range} />
-                <AnalyticsMetric icon={AlertTriangle} tone="red" label={copy.criticalEvents} value={totals ? formatNumber(totals.critical, language) : '—'} detail={copy.range} />
-                <AnalyticsMetric icon={ShieldAlert} tone="amber" label={copy.warningEvents} value={totals ? formatNumber(totals.warning, language) : '—'} detail={copy.range} />
-                <AnalyticsMetric icon={Users} tone="blue" label={copy.trackedMembers} value={activeTracked === null ? '—' : formatNumber(activeTracked, language)} detail={copy.activeTrackingDetail} />
+              <section className="analytics-kpi-deck" aria-label={copy.title}>
+                {(() => {
+                  const totalCount = totals?.total ?? 0;
+                  const critCount = totals?.critical ?? 0;
+                  const warnCount = totals?.warning ?? 0;
+                  const critShare = totalCount > 0 ? Math.round((critCount / totalCount) * 100) : 0;
+                  const warnShare = totalCount > 0 ? Math.round((warnCount / totalCount) * 100) : 0;
+                  return (
+                    <>
+                      <AnalyticsMetric
+                        index={0}
+                        icon={Activity}
+                        tone="primary"
+                        label={copy.totalEvents}
+                        value={totals ? formatNumber(totalCount, language) : '—'}
+                        detail={copy.range}
+                        share={totalCount > 0 ? 100 : 12}
+                      />
+                      <AnalyticsMetric
+                        index={1}
+                        icon={AlertTriangle}
+                        tone="critical"
+                        label={copy.criticalEvents}
+                        value={totals ? formatNumber(critCount, language) : '—'}
+                        detail={copy.range}
+                        share={critShare}
+                        shareLabel={totals && totalCount > 0 ? `${critShare}%` : ''}
+                      />
+                      <AnalyticsMetric
+                        index={2}
+                        icon={ShieldAlert}
+                        tone="warning"
+                        label={copy.warningEvents}
+                        value={totals ? formatNumber(warnCount, language) : '—'}
+                        detail={copy.range}
+                        share={warnShare}
+                        shareLabel={totals && totalCount > 0 ? `${warnShare}%` : ''}
+                      />
+                      <AnalyticsMetric
+                        index={3}
+                        icon={Users}
+                        tone="neutral"
+                        label={copy.trackedMembers}
+                        value={activeTracked === null ? '—' : formatNumber(activeTracked, language)}
+                        detail={copy.activeTrackingDetail}
+                        share={activeTracked > 0 ? Math.min(100, activeTracked * 12) : 8}
+                      />
+                    </>
+                  );
+                })()}
               </section>
 
               <section className="analytics-main-grid">
@@ -506,20 +548,20 @@ export default function GuildAnalyticsPage({
                         <ResponsiveContainer width="100%" height="100%">
                           {metric === 'total' ? (
                             <AreaChart data={chartDays} margin={{ top: 14, right: 12, bottom: 2, left: 0 }}>
-                              <defs><linearGradient id="analytics-total-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={metricColors.total} stopOpacity={0.35} /><stop offset="95%" stopColor={metricColors.total} stopOpacity={0.015} /></linearGradient></defs>
+                              <defs><linearGradient id="analytics-total-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--gold)" stopOpacity={0.34} /><stop offset="55%" stopColor="var(--rose)" stopOpacity={0.1} /><stop offset="95%" stopColor="var(--gold)" stopOpacity={0.01} /></linearGradient></defs>
                               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
                               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 11 }} minTickGap={14} />
                               <YAxis allowDecimals={false} width={34} tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 11 }} />
-                              <Tooltip content={<TrendTooltip copy={copy} language={language} metricLabel={metricLabels[metric]} />} cursor={{ stroke: 'var(--chart-muted)', strokeDasharray: '3 4' }} />
-                              <Area type="monotone" dataKey="total" stroke={metricColors.total} strokeWidth={2.5} fill="url(#analytics-total-fill)" dot={{ r: 3, fill: metricColors.total, stroke: 'var(--panel)', strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                              <Tooltip content={<TrendTooltip copy={copy} language={language} metricLabel={metricLabels[metric]} />} cursor={{ stroke: 'var(--rose)', strokeDasharray: '3 4' }} />
+                              <Area type="monotone" dataKey="total" stroke={metricColors.total} strokeWidth={2.5} fill="url(#analytics-total-fill)" dot={{ r: 3, fill: metricColors.total, stroke: 'var(--panel)', strokeWidth: 2 }} activeDot={{ r: 5, fill: 'var(--rose-hi)', stroke: 'var(--gold)', strokeWidth: 2 }} />
                             </AreaChart>
                           ) : (
                             <LineChart data={chartDays} margin={{ top: 14, right: 12, bottom: 2, left: 0 }}>
                               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
                               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 11 }} minTickGap={14} />
                               <YAxis allowDecimals={false} width={34} tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 11 }} />
-                              <Tooltip content={<TrendTooltip copy={copy} language={language} metricLabel={metricLabels[metric]} />} cursor={{ stroke: 'var(--chart-muted)', strokeDasharray: '3 4' }} />
-                              <Line type="monotone" dataKey={metric} stroke={metricColors[metric]} strokeWidth={2.5} dot={{ r: 3, fill: metricColors[metric], stroke: 'var(--panel)', strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                              <Tooltip content={<TrendTooltip copy={copy} language={language} metricLabel={metricLabels[metric]} />} cursor={{ stroke: 'var(--rose)', strokeDasharray: '3 4' }} />
+                              <Line type="monotone" dataKey={metric} stroke={metricColors[metric]} strokeWidth={2.5} dot={{ r: 3, fill: metricColors[metric], stroke: 'var(--panel)', strokeWidth: 2 }} activeDot={{ r: 5, fill: 'var(--rose-hi)', stroke: metricColors[metric], strokeWidth: 2 }} />
                             </LineChart>
                           )}
                         </ResponsiveContainer>
@@ -558,9 +600,16 @@ export default function GuildAnalyticsPage({
                     severityFilter={severityFilter}
                     onSelectSeverity={selectSeverity}
                   />
-                  {severityFilter && (
-                    <button type="button" className="analytics-clear-filter" onClick={() => setSeverityFilter(null)}>{copy.allSignals}</button>
-                  )}
+                  <div className="analytics-activity-footer">
+                    {severityFilter ? (
+                      <>
+                        <span>{copy.currentSelection}: <strong>{t[severityFilter] || t.severityInfo}</strong></span>
+                        <button type="button" className="analytics-clear-filter" onClick={() => setSeverityFilter(null)}>{copy.allSignals}</button>
+                      </>
+                    ) : (
+                      <span className="analytics-activity-hint"><i aria-hidden="true" />{copy.activityFilterHint}</span>
+                    )}
+                  </div>
                 </article>
               </section>
 
@@ -573,30 +622,44 @@ export default function GuildAnalyticsPage({
                   <div className="analytics-pulse-grid">
                     {days.map((day, index) => {
                       const intensity = highestDay?.total ? day.total / highestDay.total : 0;
+                      const isPeak = highestDay?.total > 0 && highestDay.date === day.date;
+                      const hasEvents = day.total > 0;
                       return (
                         <button
                           type="button"
                           key={day.date}
-                          className={`analytics-pulse-day${selectedDayIndex === index ? ' is-selected' : ''}`}
-                          style={{ '--pulse-intensity': String(0.12 + intensity * 0.68) }}
+                          className={`analytics-pulse-day${selectedDayIndex === index ? ' is-selected' : ''}${hasEvents ? ' has-events' : ' is-quiet'}${isPeak ? ' is-peak' : ''}`}
+                          style={{ '--pulse-intensity': String(0.18 + intensity * 0.82), '--pulse-index': index }}
                           aria-pressed={selectedDayIndex === index}
                           onClick={() => setSelectedDayIndex((selected) => selected === index ? null : index)}
                         >
-                          <span>{formatDashboardChartDate(day.date, language)}</span>
+                          <span className="pulse-day-head">
+                            <span>{formatDashboardChartDate(day.date, language)}</span>
+                            {isPeak ? (
+                              <em className="pulse-peak-pill">{language === 'ar' ? 'الذروة' : 'Peak'}</em>
+                            ) : (
+                              hasEvents && <i className="pulse-active-dot" aria-hidden="true" />
+                            )}
+                          </span>
                           <strong>{formatNumber(day.total, language)}</strong>
-                          <i aria-hidden="true"><b style={{ width: `${intensity * 100}%` }} /></i>
+                          <i className="pulse-meter-track" aria-hidden="true"><b style={{ width: `${intensity * 100}%` }} /></i>
                           <small>{copy.events}</small>
                         </button>
                       );
                     })}
                   </div>
                   {selectedDay && (
-                    <div className="analytics-day-detail" aria-live="polite">
-                      <div><span>{copy.dayBreakdown}</span><strong>{formatDashboardChartDate(selectedDay.date, language)}</strong></div>
-                      <div><span>{copy.allSignals}</span><strong>{formatNumber(selectedDay.total, language)}</strong></div>
-                      <div><span>{t.critical}</span><strong>{formatNumber(selectedDay.critical, language)}</strong></div>
-                      <div><span>{t.warning}</span><strong>{formatNumber(selectedDay.warning, language)}</strong></div>
-                      <div><span>{t.severityInfo}</span><strong>{formatNumber(selectedDay.info, language)}</strong></div>
+                    <div className="analytics-day-detail" key={selectedDay.date} aria-live="polite">
+                      <div className="pulse-detail-date">
+                        <span>{copy.dayBreakdown}</span>
+                        <strong>{formatDashboardChartDate(selectedDay.date, language)}</strong>
+                      </div>
+                      <div className="pulse-detail-metrics">
+                        <div><span>{copy.allSignals}</span><strong>{formatNumber(selectedDay.total, language)}</strong></div>
+                        <div className={selectedDay.critical > 0 ? 'is-critical' : ''}><span>{t.critical}</span><strong>{formatNumber(selectedDay.critical, language)}</strong></div>
+                        <div className={selectedDay.warning > 0 ? 'is-warning' : ''}><span>{t.warning}</span><strong>{formatNumber(selectedDay.warning, language)}</strong></div>
+                        <div><span>{t.severityInfo}</span><strong>{formatNumber(selectedDay.info, language)}</strong></div>
+                      </div>
                     </div>
                   )}
                 </section>
@@ -652,7 +715,7 @@ export default function GuildAnalyticsPage({
             >
               <div className="analytics-dialog-topline">
                 <div className="analytics-dialog-heading">
-                  <span className="analytics-dialog-mark"><Shield size={20} aria-hidden="true" /><Bot size={13} aria-hidden="true" /></span>
+                  <span className="analytics-dialog-mark"><Shield size={20} aria-hidden="true" /><ArgusMark size={12} /></span>
                   <div>
                     <span className="analytics-dialog-eyebrow">{copy.activityDialogEyebrow}</span>
                     <h2 id="analytics-activity-dialog-title">{guild.name}</h2>
@@ -696,18 +759,21 @@ export default function GuildAnalyticsPage({
                   </section>
                   <section className="analytics-dialog-signals">
                     <div className="analytics-dialog-section-heading"><h3>{copy.dialogSignals}</h3><span>{copy.events}</span></div>
-                    {severityData.map((entry) => (
-                      <button
-                        type="button"
-                        key={entry.name}
-                        className={`analytics-dialog-signal signal-${entry.name}${severityFilter === entry.name ? ' is-selected' : ''}`}
-                        aria-pressed={severityFilter === entry.name}
-                        onClick={() => selectSeverity(entry.name)}
-                      >
-                        <span className="analytics-signal-label"><i /><span>{severityLabels[entry.name]}</span><strong>{formatNumber(entry.value, language)}</strong></span>
-                        <i className="analytics-signal-track"><b style={{ width: `${totals?.total ? (entry.value / totals.total) * 100 : 0}%` }} /></i>
-                      </button>
-                    ))}
+                    {severityData.map((entry) => {
+                      const share = totals?.total ? Math.round((entry.value / totals.total) * 100) : 0;
+                      return (
+                        <button
+                          type="button"
+                          key={entry.name}
+                          className={`analytics-dialog-signal signal-${entry.name}${severityFilter === entry.name ? ' is-selected' : ''}`}
+                          aria-pressed={severityFilter === entry.name}
+                          onClick={() => selectSeverity(entry.name)}
+                        >
+                          <span className="analytics-signal-label"><i /><span>{severityLabels[entry.name]}</span><small className="analytics-signal-pct">{share}%</small><strong>{formatNumber(entry.value, language)}</strong></span>
+                          <i className="analytics-signal-track"><b style={{ width: `${totals?.total ? (entry.value / totals.total) * 100 : 0}%` }} /></i>
+                        </button>
+                      );
+                    })}
                   </section>
                   <section className="analytics-dialog-recent">
                     <div className="analytics-dialog-section-heading"><h3>{copy.dialogRecent}</h3><span>{formatNumber(filteredEvents.length, language)}</span></div>
@@ -734,8 +800,9 @@ export default function GuildAnalyticsPage({
                   <div className="analytics-timeline-chart" role="img" aria-label={copy.chartDescription}>
                     {days.map((day, index) => {
                       const segmentHeight = (value) => `${day.total ? (value / day.total) * 100 : 0}%`;
+                      const isPeak = day.total > 0 && highestDay?.date === day.date;
                       return (
-                        <div className="analytics-timeline-day" key={day.date} style={{ '--bar-delay': `${index * 55}ms` }} title={`${formatDashboardChartDate(day.date, language)}: ${formatNumber(day.total, language)} ${copy.events}`}>
+                        <div className={`analytics-timeline-day${isPeak ? ' is-peak' : ''}`} key={day.date} style={{ '--bar-delay': `${index * 55}ms` }} title={`${formatDashboardChartDate(day.date, language)}: ${formatNumber(day.total, language)} ${copy.events}`}>
                           <strong>{formatNumber(day.total, language)}</strong>
                           <div className="analytics-timeline-bar" style={{ '--bar-height': `${(day.total / timelineMax) * 100}%` }}>
                             <i className="signal-info" style={{ height: segmentHeight(day.info) }} />
@@ -751,7 +818,17 @@ export default function GuildAnalyticsPage({
               )}
               <div className="analytics-dialog-footer">
                 <span><i className="analytics-dialog-footer-dot" />{botStatus === 'online' ? copy.dialogOnline : botStatus === 'offline' ? copy.dialogOffline : copy.botUnknown}</span>
-                {severityFilter && <button type="button" className="analytics-clear-filter" onClick={() => setSeverityFilter(null)}>{copy.allSignals}</button>}
+                <div className="analytics-dialog-footer-actions">
+                  {severityFilter && <button type="button" className="analytics-clear-filter" onClick={() => setSeverityFilter(null)}>{copy.allSignals}</button>}
+                  <button
+                    type="button"
+                    className="analytics-open-link"
+                    onClick={() => { setActivityExpanded(false); onNavigate(`/guilds/${guild.id}/events`); }}
+                  >
+                    {copy.viewEvents}
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </dialog>
           )}
