@@ -30,7 +30,7 @@ import AppSidebar from './AppSidebar.jsx';
 import ArgusMark from './ArgusMark.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
-import { getGuildOverview } from '../lib/api.js';
+import { getGuildOverview, runGuildSecurityAudit } from '../lib/api.js';
 import { formatDashboardChartDate, formatDashboardTimestamp } from '../lib/formatters.js';
 
 const severityColors = {
@@ -113,7 +113,20 @@ const analyticsCopy = {
     botUnknown: 'Bot status unknown',
     online: 'Bot online',
     offline: 'Bot offline',
-    timestampInvalid: 'Time unavailable'
+    timestampInvalid: 'Time unavailable',
+    auditTitle: 'Server Security Audit',
+    auditSubtitle: 'Permissions, role hierarchy, log channel privacy, and active protections.',
+    auditScore: 'Security score',
+    auditRun: 'Run audit',
+    auditRunning: 'Auditing…',
+    auditEmpty: 'No security audit has been run yet.',
+    auditEmptyHint: 'Run /argus audit in your Discord server to generate a 0–100% security report.',
+    auditPassed: 'Passed',
+    auditWarnings: 'Warnings',
+    auditCritical: 'Critical',
+    auditFix: 'How to fix',
+    auditLastRun: 'Last audited',
+    auditBridgeHint: 'Run /argus audit in Discord, then click Refresh data to view the latest report.'
   },
   ar: {
     eyebrow: 'مؤشرات أمان السيرفر',
@@ -179,7 +192,20 @@ const analyticsCopy = {
     botUnknown: 'حالة البوت غير معروفة',
     online: 'البوت يعمل',
     offline: 'البوت متوقف',
-    timestampInvalid: 'الوقت غير متاح'
+    timestampInvalid: 'الوقت غير متاح',
+    auditTitle: 'فاحص ثغرات السيرفر',
+    auditSubtitle: 'فحص الصلاحيات، ترتيب رتب البوت، خصوصية قناة السجلات، والأنظمة المفعّلة.',
+    auditScore: 'تقييم الأمان',
+    auditRun: 'تشغيل الفحص',
+    auditRunning: 'جارٍ الفحص…',
+    auditEmpty: 'لم يتم إجراء فحص أمني بعد.',
+    auditEmptyHint: 'نفّذ الأمر /argus audit داخل السيرفر في ديسكورد لإنشاء تقرير الأمان من 100%.',
+    auditPassed: 'سليم',
+    auditWarnings: 'تحذيرات',
+    auditCritical: 'حرجة',
+    auditFix: 'الحل المقترح',
+    auditLastRun: 'آخر فحص',
+    auditBridgeHint: 'نفّذ الأمر /argus audit في ديسكورد ثم اضغط تحديث البيانات لعرض أحدث تقرير.'
   }
 };
 
@@ -329,11 +355,30 @@ export default function GuildAnalyticsPage({
   const [severityFilter, setSeverityFilter] = useState(null);
   const [activityExpanded, setActivityExpanded] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [auditMessage, setAuditMessage] = useState(null);
   const handledExpiry = useRef(false);
   const activityDialogRef = useRef(null);
   const activityTriggerRef = useRef(null);
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), []);
+
+  const handleRunAudit = useCallback(async () => {
+    setAuditBusy(true);
+    setAuditMessage(null);
+    try {
+      const result = await runGuildSecurityAudit(guild.id);
+      if (result?.report) {
+        setOverview((prev) => (prev ? { ...prev, securityAudit: result.report } : prev));
+      } else {
+        refresh();
+      }
+    } catch {
+      setAuditMessage(copy.auditBridgeHint);
+    } finally {
+      setAuditBusy(false);
+    }
+  }, [guild.id, refresh, copy.auditBridgeHint]);
 
   useEffect(() => {
     if (!activityExpanded) return;
@@ -666,6 +711,99 @@ export default function GuildAnalyticsPage({
               ) : (
                 <p className="live-activity-note"><span><Activity size={15} aria-hidden="true" /></span><span><strong>{copy.noActivity}</strong><small>{copy.noActivityDetail}</small></span></p>
               )}
+
+              {(() => {
+                const audit = overview.securityAudit;
+                const severityOrder = { critical: 0, warn: 1, pass: 2 };
+                const sortedChecks = audit?.checks
+                  ? [...audit.checks].sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
+                  : [];
+                const scoreColor = !audit
+                  ? 'var(--muted)'
+                  : audit.status === 'secure'
+                    ? '#22c55e'
+                    : audit.status === 'warning'
+                      ? '#f59e0b'
+                      : '#ef4444';
+                return (
+                  <section className="panel" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
+                    <div className="analytics-panel-heading" style={{ marginBottom: '1rem' }}>
+                      <div>
+                        <h2>{copy.auditTitle}</h2>
+                        <p>{copy.auditSubtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="refresh-button"
+                        onClick={handleRunAudit}
+                        disabled={auditBusy}
+                      >
+                        <Shield size={14} aria-hidden="true" />
+                        <span>{auditBusy ? copy.auditRunning : copy.auditRun}</span>
+                      </button>
+                    </div>
+                    {auditMessage && (
+                      <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: '#f59e0b' }}>
+                        {auditMessage}
+                      </p>
+                    )}
+                    {audit ? (
+                      <div style={{ display: 'grid', gap: '1rem' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.9rem 1rem', borderRadius: '12px', border: '1px solid var(--border)', background: 'rgba(255,255,255,0.02)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                            <div style={{ width: '56px', height: '56px', borderRadius: '14px', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: '1.15rem', border: `2px solid ${scoreColor}`, color: scoreColor }}>
+                              {audit.score}%
+                            </div>
+                            <div>
+                              <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{copy.auditScore} · <strong>{audit.grade}</strong></div>
+                              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: '0.2rem' }}>
+                                {copy.auditLastRun}: {audit.auditedAt ? formatDashboardTimestamp(audit.auditedAt, language) : '—'}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.84rem' }}>
+                            <span style={{ color: '#22c55e', fontWeight: 600 }}>● {copy.auditPassed}: {formatNumber(audit.summary?.passed || 0, language)}</span>
+                            <span style={{ color: '#f59e0b', fontWeight: 600 }}>● {copy.auditWarnings}: {formatNumber(audit.summary?.warnings || 0, language)}</span>
+                            <span style={{ color: '#ef4444', fontWeight: 600 }}>● {copy.auditCritical}: {formatNumber(audit.summary?.critical || 0, language)}</span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem' }}>
+                          {sortedChecks.map((check) => {
+                            const dotColor = check.severity === 'pass' ? '#22c55e' : check.severity === 'warn' ? '#f59e0b' : '#ef4444';
+                            const title = language === 'ar' ? (check.titleAr || check.titleEn) : (check.titleEn || check.titleAr);
+                            const detail = language === 'ar' ? (check.detailAr || check.detailEn) : (check.detailEn || check.detailAr);
+                            const fix = language === 'ar' ? (check.remediationAr || check.remediationEn) : (check.remediationEn || check.remediationAr);
+                            return (
+                              <div key={check.id} style={{ padding: '0.85rem', borderRadius: '10px', border: '1px solid var(--border)', display: 'grid', gap: '0.35rem', alignContent: 'start' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                                  <strong style={{ fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                    <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: dotColor, flexShrink: 0 }} />
+                                    {title}
+                                  </strong>
+                                  <small style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{check.points}/{check.maxPoints}</small>
+                                </div>
+                                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)' }}>{detail}</p>
+                                {fix && (
+                                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: dotColor }}>
+                                    <strong>{copy.auditFix}:</strong> {fix}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="analytics-events-empty">
+                        <ShieldAlert size={22} aria-hidden="true" />
+                        <p><strong>{copy.auditEmpty}</strong></p>
+                        <small style={{ color: 'var(--muted)' }}>{copy.auditEmptyHint}</small>
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               <section className="analytics-bottom-grid">
                 <article className="panel analytics-events-panel">

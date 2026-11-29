@@ -254,6 +254,41 @@ function projectGuildSettings(row, guild) {
   };
 }
 
+function projectSecurityAudit(rawAudit) {
+  if (!isRecord(rawAudit) || typeof rawAudit.score !== 'number' || !Array.isArray(rawAudit.checks)) {
+    return null;
+  }
+  return {
+    score: Math.max(0, Math.min(100, Math.round(rawAudit.score))),
+    grade: typeof rawAudit.grade === 'string' ? rawAudit.grade : 'C',
+    status: ['secure', 'warning', 'critical'].includes(rawAudit.status) ? rawAudit.status : 'warning',
+    auditedAt: typeof rawAudit.auditedAt === 'string' ? rawAudit.auditedAt : null,
+    auditedBy: typeof rawAudit.auditedBy === 'string' ? rawAudit.auditedBy : null,
+    summary: isRecord(rawAudit.summary)
+      ? {
+          passed: Number(rawAudit.summary.passed) || 0,
+          warnings: Number(rawAudit.summary.warnings) || 0,
+          critical: Number(rawAudit.summary.critical) || 0
+        }
+      : { passed: 0, warnings: 0, critical: 0 },
+    checks: rawAudit.checks
+      .filter((item) => isRecord(item) && typeof item.id === 'string')
+      .map((item) => ({
+        id: item.id,
+        category: typeof item.category === 'string' ? item.category : 'general',
+        severity: ['pass', 'warn', 'critical'].includes(item.severity) ? item.severity : 'warn',
+        points: Number(item.points) || 0,
+        maxPoints: Number(item.maxPoints) || 0,
+        titleEn: typeof item.titleEn === 'string' ? item.titleEn : '',
+        titleAr: typeof item.titleAr === 'string' ? item.titleAr : '',
+        detailEn: typeof item.detailEn === 'string' ? item.detailEn : '',
+        detailAr: typeof item.detailAr === 'string' ? item.detailAr : '',
+        remediationEn: typeof item.remediationEn === 'string' ? item.remediationEn : '',
+        remediationAr: typeof item.remediationAr === 'string' ? item.remediationAr : ''
+      }))
+  };
+}
+
 function projectBackup(row, guildId) {
   if (row.guild_id !== guildId) throw new DashboardReadError('READ_UNAVAILABLE');
   const metadata = isRecord(row.metadata) ? row.metadata : {};
@@ -493,7 +528,8 @@ export function createDashboardReadService({
           timezone: 'UTC',
           days: activityResults
         },
-        recentEvents: events
+        recentEvents: events,
+        securityAudit: projectSecurityAudit(settings.securityAudit)
       };
 
       setOverviewCache(guild.id, payload, generatedAt, expectedGen);

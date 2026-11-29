@@ -399,6 +399,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     const requiredPermission = ({
       overview: 'overview.view',
       'overview-view': 'overview.view',
+      'security-audit': 'overview.view',
       'tracking-view': 'tracking.view',
       'tracking-list': 'tracking.view',
       'tracking-manage': 'tracking.manage',
@@ -444,7 +445,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
         ? administrator || (permissions & DISCORD_KICK_MEMBERS) !== 0n
       : action === 'members-list'
         ? administrator || (permissions & DISCORD_MANAGE_GUILD) !== 0n
-      : ['overview', 'overview-view', 'tracking-view', 'tracking-list', 'events-view', 'settings-view'].includes(action)
+      : ['overview', 'overview-view', 'security-audit', 'tracking-view', 'tracking-list', 'events-view', 'settings-view'].includes(action)
         ? administrator || (permissions & DISCORD_MANAGE_GUILD) !== 0n
       : action === 'backups-view'
         ? administrator

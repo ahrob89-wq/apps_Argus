@@ -232,6 +232,56 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     };
   });
 
+  app.post('/api/v1/guilds/:guildId/audit', {
+    config: { rateLimit: { max: 6, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    const sessionId = authService.getSessionIdFromRequest(request);
+    reply.header('cache-control', 'no-store');
+    if (!authService.getSession(sessionId)) {
+      return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    }
+    if (!config.dashboardActionBridge.enabled) {
+      return reply.code(503).send({ error: { code: 'AUDIT_BRIDGE_UNAVAILABLE', message: 'Run /argus audit in Discord to refresh the security score.' } });
+    }
+    const guildId = request.params?.guildId;
+    if (!/^\d{17,20}$/.test(guildId || '')) {
+      return reply.code(400).send({ error: { code: 'INVALID_GUILD', message: 'Invalid guild id.' } });
+    }
+    try {
+      const authorized = await authService.authorizeGuildAction(sessionId, guildId, 'security-audit');
+      if (!authorized) {
+        return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot run a security audit for this server.' } });
+      }
+      const bridgeResponse = await fetch(config.dashboardActionBridge.url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${config.dashboardActionBridge.secret}`,
+          'content-type': 'application/json',
+          accept: 'application/json'
+        },
+        body: JSON.stringify({
+          guildId,
+          actorId: authorized.actorId,
+          action: 'security-audit',
+          idempotencyKey: randomUUID()
+        }),
+        signal: AbortSignal.timeout(10_000)
+      });
+      const result = await bridgeResponse.json().catch(() => null);
+      if (!bridgeResponse.ok || !result?.report) {
+        return reply.code(bridgeResponse.status || 502).send(result || { error: { code: 'SECURITY_AUDIT_FAILED', message: 'Security audit could not be completed.' } });
+      }
+      invalidateDashboardReadCache(guildId);
+      return { report: result.report };
+    } catch (error) {
+      if (error?.name === 'DiscordSessionExpiredError') {
+        return reply.code(401).send({ error: { code: 'SESSION_EXPIRED', message: 'Sign in with Discord again.' } });
+      }
+      request.log.warn({ event: 'dashboard_security_audit_unavailable' }, 'Security audit bridge unavailable');
+      return reply.code(503).send({ error: { code: 'AUDIT_BRIDGE_UNAVAILABLE', message: 'Run /argus audit in Discord to refresh the security score.' } });
+    }
+  });
+
   app.get('/api/v1/guilds/:guildId/tracking', async (request, reply) => {
     reply.header('cache-control', 'private, no-cache');
     reply.header('vary', 'cookie');

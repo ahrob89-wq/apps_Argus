@@ -138,6 +138,14 @@ export function getGuildOverview(guildId, signal) {
   return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/overview`, signal);
 }
 
+export function runGuildSecurityAudit(guildId) {
+  invalidateApiCache(`/api/v1/guilds/${encodeURIComponent(guildId)}/`);
+  return requestJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/audit`, {
+    method: 'POST',
+    credentials: 'include'
+  });
+}
+
 export function getGuildSettings(guildId, signal) {
   return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/settings`, signal);
 }
