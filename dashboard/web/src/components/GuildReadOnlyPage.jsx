@@ -369,14 +369,6 @@ function SettingsContent({
       dirty: changedSections.includes('newcomerSandbox')
     },
     {
-      id: 'linkPolicy',
-      label: t.linkPolicyModule,
-      description: t.linkPolicyDescription,
-      Icon: Link2,
-      enabled: draft.linkPolicy.enabled,
-      dirty: changedSections.includes('linkPolicy')
-    },
-    {
       id: 'alerts',
       label: t.alertsAndAppeals,
       description: t.alertsAndAppealsDescription,
@@ -611,52 +603,6 @@ function SettingsContent({
                   </>
                 )}
 
-                {activeTab === 'linkPolicy' && (
-                  <>
-                    <SettingToggle variant="hero" label={t.linkPolicyEnabled} description={t.linkPolicyEnabledDesc} help={t.linkPolicyEnabledHelp} t={t} checked={draft.linkPolicy.enabled} disabled={!canManageSettings || busy}
-                      onChange={(value) => updateField('linkPolicy', 'enabled', value)} />
-                    <div className={`settings-subfields${!draft.linkPolicy.enabled ? ' is-dimmed' : ''}`}>
-                      <SettingField label={t.linkPolicyRoleExceptions} description={t.linkPolicyRoleExceptionsHelp} help={t.linkPolicyRoleExceptionsHelp} t={t}>
-                        <div className="link-policy-role-grid">
-                          {roleOptions.map((role) => {
-                            const checked = draft.linkPolicy.allowedRoleIds.includes(role.id);
-                            return (
-                              <label key={role.id} className={`link-policy-role-option${checked ? ' is-checked' : ''}`}>
-                                <input type="checkbox" checked={checked} disabled={!canManageSettings || busy}
-                                  onChange={(event) => setDraft((current) => {
-                                    const selected = new Set(current.linkPolicy.allowedRoleIds);
-                                    if (event.target.checked) selected.add(role.id);
-                                    else selected.delete(role.id);
-                                    return { ...current, linkPolicy: { ...current.linkPolicy, allowedRoleIds: [...selected] } };
-                                  })} />
-                                <span>{role.name}</span>
-                              </label>
-                            );
-                          })}
-                          {!roleOptions.length && <small>{t.linkPolicyNoRoles}</small>}
-                        </div>
-                      </SettingField>
-                      <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
-                        <textarea
-                          value={draft.linkPolicy.allowedUserIds.join('\n')}
-                          rows={4}
-                          disabled={!canManageSettings || busy}
-                          placeholder={t.linkPolicyUserPlaceholder}
-                          onChange={(event) => {
-                            const ids = [...new Set(event.target.value
-                              .split(/[\s,\n]+/)
-                              .map((id) => id.trim())
-                              .filter(Boolean)
-                              .slice(0, 100))];
-                            setDraft((current) => ({ ...current, linkPolicy: { ...current.linkPolicy, allowedUserIds: ids } }));
-                          }}
-                        />
-                      </SettingField>
-                      <p className="settings-owner-note panel"><Shield size={16} aria-hidden="true" /><span>{t.linkPolicyAutoExceptions}</span></p>
-                    </div>
-                  </>
-                )}
-
                 {activeTab === 'alerts' && (
                   <div className="settings-control-grid">
                     <ChannelSetting id="settings-alerts-channel" label={t.alertChannel} help={t.settingsHelpAlertChannel} value={draft.alerts.channelId}
@@ -790,6 +736,103 @@ function BackupsContent({
       </article>)}</div>}
       {result && (currentPage > 1 || hasMore) && <nav className="tracking-pagination" aria-label={t.backupsPagination}><button className="tracking-reset-button" type="button" disabled={currentPage <= 1 || state === 'loading-page'} onClick={() => onPageChange(Math.max(1, currentPage - 1))}>{t.previousPage}</button><span>{t.pageOf(currentPage)}</span><button className="tracking-reset-button" type="button" disabled={!hasMore || state === 'loading-page'} onClick={() => onPageChange(Math.min(50, currentPage + 1))}>{t.nextPage}</button></nav>}
     </>
+  );
+}
+
+function LinkPolicyContent({
+  data, t, roleOptions, channelsState, canManageSettings, busy, onSaveSettings, onReloadChannels
+}) {
+  const initial = createSettingsDraft(data?.settings).linkPolicy;
+  const [draft, setDraft] = useState(initial);
+  const [baseline, setBaseline] = useState(initial);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const invalidUserIds = [...draft.allowedUserIds].filter((id) => !/^\d{17,20}$/.test(String(id).trim()));
+
+  useEffect(() => {
+    const next = createSettingsDraft(data?.settings).linkPolicy;
+    setDraft(next);
+    setBaseline(next);
+  }, [data]);
+
+  const updateAllowedRoles = (roleId, checked) => {
+    setDraft((current) => {
+      const selected = new Set(current.allowedRoleIds);
+      if (checked) selected.add(roleId);
+      else selected.delete(roleId);
+      return { ...current, allowedRoleIds: [...selected] };
+    });
+  };
+
+  return (
+    <form className="settings-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (invalidUserIds.length) return;
+      onSaveSettings({
+        linkPolicy: {
+          enabled: Boolean(draft.enabled),
+          allowedRoleIds: [...draft.allowedRoleIds],
+          allowedUserIds: [...draft.allowedUserIds].map((id) => String(id).trim()).filter((id) => /^\d{17,20}$/.test(id))
+        }
+      });
+    }}>
+      <section className="settings-panel-card panel">
+        <header className="settings-panel-header">
+          <div className="settings-panel-title-wrap">
+            <span className="settings-panel-icon"><Link2 size={18} aria-hidden="true" /></span>
+            <div><h2>{t.linkPolicyModule}</h2><p>{t.linkPolicyDescription}</p></div>
+          </div>
+          <span className={`settings-module-pill ${draft.enabled ? 'is-on' : 'is-off'}`}>
+            <span className="settings-status-dot" aria-hidden="true" />{draft.enabled ? t.enabled : t.disabled}
+          </span>
+        </header>
+        <div className="settings-panel-body">
+          <SettingToggle variant="hero" label={t.linkPolicyEnabled} description={t.linkPolicyEnabledDesc} help={t.linkPolicyEnabledHelp} t={t}
+            checked={draft.enabled} disabled={!canManageSettings || busy}
+            onChange={(value) => setDraft((current) => ({ ...current, enabled: value }))} />
+          <div className={`settings-subfields${!draft.enabled ? ' is-dimmed' : ''}`}>
+            <SettingField label={t.linkPolicyRoleExceptions} description={t.linkPolicyRoleExceptionsHelp} help={t.linkPolicyRoleExceptionsHelp} t={t}>
+              <div className="link-policy-role-grid">
+                {roleOptions.map((role) => {
+                  const checked = draft.allowedRoleIds.includes(role.id);
+                  return (
+                    <label key={role.id} className={`link-policy-role-option${checked ? ' is-checked' : ''}`}>
+                      <input type="checkbox" checked={checked} disabled={!canManageSettings || busy}
+                        onChange={(event) => updateAllowedRoles(role.id, event.target.checked)} />
+                      <span>{role.name}</span>
+                    </label>
+                  );
+                })}
+                {!roleOptions.length && <small>{channelsState === 'error' ? t.channelOptionsError : t.linkPolicyNoRoles}</small>}
+                {channelsState === 'error' && <button type="button" className="settings-inline-action" onClick={onReloadChannels} disabled={busy}>{t.reloadChannels}</button>}
+              </div>
+            </SettingField>
+            <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
+              <textarea
+                value={draft.allowedUserIds.join('\n')}
+                rows={4}
+                disabled={!canManageSettings || busy}
+                placeholder={t.linkPolicyUserPlaceholder}
+                onChange={(event) => {
+                  const ids = [...new Set(event.target.value.split(/[\s,\n]+/).map((id) => id.trim()).filter(Boolean).slice(0, 100))];
+                  setDraft((current) => ({ ...current, allowedUserIds: ids }));
+                }}
+              />
+            </SettingField>
+            {!!invalidUserIds.length && <p className="settings-validation" role="alert">{t.linkPolicyInvalidUserIds}</p>}
+            <p className="settings-owner-note panel"><Shield size={16} aria-hidden="true" /><span>{t.linkPolicyAutoExceptions}</span></p>
+          </div>
+        </div>
+      </section>
+      {canManageSettings && dirty && (
+        <div className="settings-save-bar is-floating">
+          <span className="settings-dirty">{t.unsavedChanges}</span>
+          <div>
+            <button type="button" className="settings-secondary-button" disabled={busy} onClick={() => setDraft(baseline)}>{t.discardChanges}</button>
+            <button type="submit" className="settings-save-button" disabled={busy || invalidUserIds.length > 0}>{busy ? t.settingsSaving : t.saveSettings}</button>
+          </div>
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -961,7 +1004,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
   };
 
   useEffect(() => {
-    if (page !== 'settings' || !canViewSettings) {
+    if (!['settings', 'link-security'].includes(page) || !canViewSettings) {
       setChannelOptions([]);
       setRoleOptions([]);
       setChannelsState('idle');
@@ -991,7 +1034,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     const controller = new AbortController();
     const previousResult = result;
     setState(previousResult ? 'loading-page' : 'loading');
-    const request = page === 'settings'
+    const request = ['settings', 'link-security'].includes(page)
       ? getGuildSettings(guild.id, controller.signal)
       : getGuildBackups(guild.id, { page: backupPage, limit: backupLimit }, controller.signal);
 
@@ -1015,7 +1058,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     return () => controller.abort();
   }, [backupLimit, backupPage, guild.id, onSessionExpired, page, refreshToken]);
 
-  const title = page === 'settings' ? t.settings : t.backups;
+  const title = page === 'settings' ? t.settings : page === 'link-security' ? t['link-security'] : t.backups;
   const loading = state === 'loading' || state === 'loading-page';
 
   return (
@@ -1030,7 +1073,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         </header>
 
         <main className="page-content live-read-page">
-          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" />ARGUS WORKSPACE</div><h1>{title}</h1><p>{guild.name} · {page === 'settings' ? t.settingsSubtitle : t.backupsSubtitle}</p></div><div className="heading-actions"><span className="connection-badge"><span className="status-indicator muted" />{page === 'settings' ? t.settingsConfiguration : t.available}</span><button className="refresh-button" type="button" onClick={refresh} disabled={loading} aria-label={t.refreshPage}><RefreshCw size={15} className={loading ? 'spin' : ''} /><span>{t.refreshPage}</span></button></div></div>
+          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" />ARGUS WORKSPACE</div><h1>{title}</h1><p>{guild.name} · {page === 'settings' ? t.settingsSubtitle : page === 'link-security' ? t.linkSecuritySubtitle : t.backupsSubtitle}</p></div><div className="heading-actions"><span className="connection-badge"><span className="status-indicator muted" />{page === 'settings' ? t.settingsConfiguration : t.available}</span><button className="refresh-button" type="button" onClick={refresh} disabled={loading} aria-label={t.refreshPage}><RefreshCw size={15} className={loading ? 'spin' : ''} /><span>{t.refreshPage}</span></button></div></div>
 
           {state === 'loading' && <ContentSkeleton variant={page === 'backups' ? 'list' : 'panel'} label={t.loadingPage(title)} />}
           {state === 'loading-page' && <p className="live-stale-state" role="status">{t.refreshingPage}</p>}
@@ -1039,8 +1082,9 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
           {state === 'denied' && <div className="read-page-empty panel" role="alert"><Shield size={20} aria-hidden="true" /><h2>{page === 'backups' ? t.backupsDeniedTitle : t.readPageDeniedTitle}</h2><p>{page === 'backups' ? t.backupsDeniedDescription : t.readPageDeniedDescription}</p><button className="tracking-reset-button" type="button" onClick={() => onNavigate('/guilds')}>{t.switchServer}</button></div>}
 
           {result && page === 'settings' && <SettingsContent data={result} language={language} t={t} guild={guild} canManageSettings={canManageSettings} onSaveSettings={(settings) => runGuildAction('settings-save', { settings })} busy={settingsAction?.status === 'pending'} channelOptions={channelOptions} roleOptions={roleOptions} channelsState={channelsState} onReloadChannels={refresh} />}
+          {result && page === 'link-security' && <LinkPolicyContent data={result} t={t} roleOptions={roleOptions} channelsState={channelsState} canManageSettings={canManageSettings} busy={settingsAction?.status === 'pending'} onSaveSettings={(settings) => runGuildAction('settings-save', { settings })} onReloadChannels={refresh} />}
           {result && page === 'settings' && <LockdownControls canManageGuild={canManageProtection} t={t} onAction={runGuildAction} busy={settingsAction?.status === 'pending'} />}
-          {page === 'settings' && settingsAction && <p className={`backup-action-feedback ${settingsAction.status === 'error' ? 'error' : settingsAction.status === 'success' ? 'success' : ''}`} role={settingsAction.status === 'error' ? 'alert' : 'status'}>{settingsAction.message}</p>}
+          {['settings', 'link-security'].includes(page) && settingsAction && <p className={`backup-action-feedback ${settingsAction.status === 'error' ? 'error' : settingsAction.status === 'success' ? 'success' : ''}`} role={settingsAction.status === 'error' ? 'alert' : 'status'}>{settingsAction.message}</p>}
           {result && page === 'backups' && <BackupsContent result={result} page={backupPage} limit={backupLimit} onPageChange={(nextPage) => { setBackupPage(nextPage); setRefreshToken((value) => value + 1); }} setLimit={(value) => { setBackupLimit(value); setBackupPage(1); setResult(null); }} state={state} language={language} t={t} onCreateBackup={createBackup} canCreateBackup={canCreateBackup} onDeleteBackup={deleteBackupFromDashboard} onRenameBackup={renameBackupFromDashboard} onPreviewRestore={previewBackupRestore} onConfirmRestore={confirmBackupRestore} isGuildOwner={guild.owner === true} backupAction={backupAction} restorePreview={restorePreview} restoreConfirmCode={restoreConfirmCode} setRestoreConfirmCode={setRestoreConfirmCode} />}
 
           <footer className="page-footer"><span><Shield size={14} aria-hidden="true" />{page === 'backups' ? t.backupsActionsNote : t.settingsFooter}</span><span>ARGUS SECURITY · {new Date().getUTCFullYear()}</span></footer>

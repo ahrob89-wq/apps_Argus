@@ -340,7 +340,7 @@ function DashboardApp() {
   if (isGuildRoute && guildPage === 'events' && accessForRoute.status === 'authorized') {
     return <GuildEventsPage key={route.guildId} t={translations[language]} language={language} guild={accessForRoute.guild} user={auth.user} siteAdmin={auth.siteAdmin} onNavigate={navigate} onSwitchServer={() => navigate('/guilds')} onSignOut={signOut} authBusy={authBusy} onLanguageToggle={changeLanguage} onSessionExpired={expireSession} />;
   }
-  if (isGuildRoute && ['settings', 'backups'].includes(guildPage) && accessForRoute.status === 'authorized') {
+  if (isGuildRoute && ['settings', 'link-security', 'backups'].includes(guildPage) && accessForRoute.status === 'authorized') {
     return <GuildReadOnlyPage key={`${route.guildId}-${guildPage}`} page={guildPage} t={translations[language]} language={language} guild={accessForRoute.guild} user={auth.user} siteAdmin={auth.siteAdmin} onNavigate={navigate} onSwitchServer={() => navigate('/guilds')} onSignOut={signOut} authBusy={authBusy} onLanguageToggle={changeLanguage} onSessionExpired={expireSession} />;
   }
   if (route.name === 'admin-health' && auth.status === 'authenticated' && auth.siteAdmin) {

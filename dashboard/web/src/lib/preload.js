@@ -12,6 +12,7 @@ const routeLoaders = {
   permissions: () => import('../components/GuildPermissionsPage.jsx'),
   events: () => import('../components/GuildEventsPage.jsx'),
   settings: () => import('../components/GuildReadOnlyPage.jsx'),
+  'link-security': () => import('../components/GuildReadOnlyPage.jsx'),
   backups: () => import('../components/GuildReadOnlyPage.jsx'),
   siteHealth: () => import('../components/AdminHealthPage.jsx'),
   siteControl: () => import('../components/AdminControlPage.jsx')
@@ -37,7 +38,7 @@ export function prefetchSidebarRoute(key, guildId) {
 }
 
 export function warmDashboardChunks() {
-  const keys = ['overview', 'tracking', 'members', 'events', 'analytics', 'settings', 'backups'];
+  const keys = ['overview', 'tracking', 'members', 'events', 'analytics', 'link-security', 'settings', 'backups'];
   const run = () => {
     keys.forEach((key, index) => {
       window.setTimeout(() => preloadRouteChunk(key), index * 160);

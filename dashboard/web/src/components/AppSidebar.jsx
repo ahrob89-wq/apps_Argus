@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, LogOut, ScrollText, Settings, Users, UserRound, SlidersHorizontal, Server, Layers, Bot, Shield, ListChecks } from 'lucide-react';
+import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, Link2, LogOut, ScrollText, Settings, Users, UserRound, SlidersHorizontal, Server, Layers, Bot, Shield, ListChecks } from 'lucide-react';
 import { getDashboardCopy } from '../dashboardCopy.js';
 import { prefetchSidebarRoute } from '../lib/preload.js';
 import ArgusMark from './ArgusMark.jsx';
@@ -10,6 +10,7 @@ const navItems = [
   { key: 'tracking', icon: Users },
   { key: 'members', icon: UserRound },
   { key: 'events', icon: ScrollText },
+  { key: 'link-security', icon: Link2 },
   { key: 'settings', icon: Settings },
   { key: 'backups', icon: Archive },
   { key: 'permissions', icon: Shield },
@@ -32,7 +33,7 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
   const visibleNavItems = adminMode
     ? navItems.filter(({ siteAdminOnly }) => siteAdminOnly)
     : navItems.filter(({ key, siteAdminOnly }) => {
-      if (siteAdminOnly || !live && ['analytics', 'settings', 'backups', 'permissions'].includes(key)) return false;
+      if (siteAdminOnly || !live && ['analytics', 'link-security', 'settings', 'backups', 'permissions'].includes(key)) return false;
       if (key === 'permissions') return guild?.owner === true;
       if (!Array.isArray(guild?.dashboardPermissions)) return true;
       const requiredPermission = ({
@@ -41,6 +42,7 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
         tracking: 'tracking.view',
         members: 'members.view',
         events: 'events.view',
+        'link-security': 'settings.view',
         settings: 'settings.view',
         backups: 'backups.view'
       })[key];
