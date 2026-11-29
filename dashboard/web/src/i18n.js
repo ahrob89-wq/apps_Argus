@@ -150,6 +150,16 @@ Object.assign(translations.en, {
   spamGuardActionDelete: 'Delete messages only',
   spamGuardAttachments: 'Block dangerous attachments',
   spamGuardAttachmentsHelp: 'Deletes executable or script attachments (.exe, .bat, .ps1, .apk, etc.) from untrusted members.',
+  newcomerSandboxModule: 'Newcomer sandbox',
+  newcomerSandboxDescription: 'Restrict newly joined members from posting links or media until their probation window ends.',
+  newcomerSandboxEnabledDesc: 'Disabled by default. Enable to automatically filter links or media from newly joined accounts.',
+  newcomerSandboxEnabledHelp: 'When enabled, members who joined within the configured hours cannot send the blocked content types.',
+  newcomerSandboxDuration: 'Restriction duration (hours)',
+  newcomerSandboxDurationHelp: 'How many hours after joining a new member remains restricted (1 to 720 hours).',
+  newcomerSandboxBlockLinks: 'Block links for newcomers',
+  newcomerSandboxBlockLinksHelp: 'Prevents newly joined members from sending URLs or Discord invites during the restriction window.',
+  newcomerSandboxBlockMedia: 'Block images & files for newcomers',
+  newcomerSandboxBlockMediaHelp: 'Prevents newly joined members from uploading images, videos, or attachments during the restriction window.',
   lockdownControls: 'Emergency lockdown',
   generatedAt: 'Last saved'
 });
@@ -266,6 +276,16 @@ Object.assign(translations.ar, {
   spamGuardActionDelete: 'حذف الرسائل فقط',
   spamGuardAttachments: 'حظر المرفقات الخطيرة',
   spamGuardAttachmentsHelp: 'حذف الملفات التنفيذية والخطيرة (.exe, .bat, .ps1, .apk...) من الأعضاء غير الموثوقين.',
+  newcomerSandboxModule: 'عزل الجدد (الوسائط والروابط)',
+  newcomerSandboxDescription: 'منع الأعضاء الجدد مؤقتاً من إرسال الروابط أو الصور والملفات حتى انتهاء المدة المحددة.',
+  newcomerSandboxEnabledDesc: 'معطّل افتراضياً. فعّله لتقييد الأعضاء الجدد تلقائياً حسب المدة ونوع المحتوى.',
+  newcomerSandboxEnabledHelp: 'عند التفعيل، يُمنع العضو الجديد من إرسال العناصر المحددة حتى تمر المدة المطلوبة على دخوله السيرفر.',
+  newcomerSandboxDuration: 'مدة التقييد (بالساعات)',
+  newcomerSandboxDurationHelp: 'عدد الساعات بعد دخول العضو التي يبقى فيها مقيداً (من 1 إلى 720 ساعة).',
+  newcomerSandboxBlockLinks: 'منع إرسال الروابط للجدد',
+  newcomerSandboxBlockLinksHelp: 'يمنع الأعضاء الجدد من إرسال أي روابط أو دعوات خلال مدة العزل.',
+  newcomerSandboxBlockMedia: 'منع الصور والملفات للجدد',
+  newcomerSandboxBlockMediaHelp: 'يمنع الأعضاء الجدد من إرسال الصور والفيديوهات والمرفقات خلال مدة العزل.',
   lockdownControls: 'الإغلاق الطارئ',
   generatedAt: 'آخر حفظ'
 });

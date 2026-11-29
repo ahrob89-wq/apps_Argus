@@ -282,6 +282,15 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     }
   });
 
+  app.get('/api/v1/guilds/:guildId/members/:userId/inspect', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return app.dashboardRead.inspectGuildMember({
+      sessionId: authService.getSessionIdFromRequest(request),
+      guildId: request.params?.guildId,
+      userId: request.params?.userId
+    });
+  });
+
   app.get('/api/v1/guilds/:guildId/tracking', async (request, reply) => {
     reply.header('cache-control', 'private, no-cache');
     reply.header('vary', 'cookie');

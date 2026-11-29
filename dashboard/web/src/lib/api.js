@@ -170,6 +170,10 @@ export function getGuildMembers(guildId, { type = 'all', search = '', cursor = n
   return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/members?${query}`, signal);
 }
 
+export function inspectGuildMember(guildId, userId, signal) {
+  return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(userId)}/inspect`, signal);
+}
+
 export function getGuildAccessPolicy(guildId, signal) {
   return getAuthorizedJson(`/api/v1/guilds/${encodeURIComponent(guildId)}/access-policy`, signal);
 }

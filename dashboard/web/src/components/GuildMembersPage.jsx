@@ -4,7 +4,7 @@ import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
-import { getGuildMembers, postGuildAction } from '../lib/api.js';
+import { getGuildMembers, inspectGuildMember, postGuildAction } from '../lib/api.js';
 
 const PAGE_LIMITS = [25, 50, 100];
 
@@ -38,7 +38,10 @@ const pageCopy = {
     actionFailed: (code) => `Action failed (${code}). Refresh the member list before retrying.`,
     durationHours: 'hours', breadcrumb: 'Members', listLabel: 'Server members',
     auditNote: 'Every moderation action requires a reason, is checked against Discord permissions and role hierarchy, and is recorded in the security audit log.',
-    actionPartial: 'Discord applied the action, but audit logging did not finish. Verify the member before taking any action again.'
+    actionPartial: 'Discord applied the action, but audit logging did not finish. Verify the member before taking any action again.',
+    scan: 'Argus Scan', scanning: 'Scanning…', scanRisk: 'Risk Score', scanAge: 'Account Age',
+    scanTracking: 'Silent Tracking', scanAlerts: 'Prior Alerts', scanTrusted: 'Staff Trusted',
+    scanActive: 'Active', scanNone: 'Not tracked', scanFailed: 'Could not load security scan.', scanDays: 'd'
   },
   ar: {
     subtitle: 'استعرض أعضاء السيرفر ورتبهم ونفّذ إجراءات الإشراف المسموح بها.',
@@ -69,7 +72,10 @@ const pageCopy = {
     actionFailed: (code) => `فشل الإجراء (${code}). حدّث قائمة الأعضاء قبل إعادة المحاولة.`,
     durationHours: 'ساعة', breadcrumb: 'الأعضاء', listLabel: 'أعضاء السيرفر',
     auditNote: 'كل إجراء إشرافي يتطلب سببًا، ويتحقق من صلاحيات Discord وتسلسل الرتب، ويُسجل في سجل الأمان.',
-    actionPartial: 'نفّذ Discord الإجراء، لكن تعذر إكمال تسجيل التدقيق. تحقق من حالة العضو قبل أي إجراء آخر.'
+    actionPartial: 'نفّذ Discord الإجراء، لكن تعذر إكمال تسجيل التدقيق. تحقق من حالة العضو قبل أي إجراء آخر.',
+    scan: 'فحص أمني', scanning: 'جارٍ الفحص…', scanRisk: 'درجة الخطورة', scanAge: 'عمر الحساب',
+    scanTracking: 'التتبع الصامت', scanAlerts: 'التنبيهات السابقة', scanTrusted: 'موثوق من الإدارة',
+    scanActive: 'نشط', scanNone: 'غير متتبع', scanFailed: 'تعذر تحميل الفحص الأمني.', scanDays: 'يوم'
   }
 };
 
@@ -81,10 +87,33 @@ function displayDate(value, language, fallback) {
   }).format(new Date(value));
 }
 
-function MemberCard({ member, index = 0, actorId, capabilities, copy, language, selectedAction, activeRoleId, onFilterRole, onSelectAction, onCopy, copiedId, busy, actionError, actionState, reason, setReason, durationHours, setDurationHours, onSubmitAction, onCancelAction }) {
+function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, language, selectedAction, activeRoleId, onFilterRole, onSelectAction, onCopy, copiedId, busy, actionError, actionState, reason, setReason, durationHours, setDurationHours, onSubmitAction, onCancelAction }) {
   const timedOut = member.timedOutUntil && Date.parse(member.timedOutUntil) > Date.now();
   const selected = selectedAction?.memberId === member.id ? selectedAction.action : null;
   const actionTitle = selected === 'kick' ? copy.kick : selected === 'timeout' ? copy.timeout : copy.release;
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanData, setScanData] = useState(null);
+  const [scanError, setScanError] = useState(false);
+
+  const toggleScan = async () => {
+    if (scanOpen) {
+      setScanOpen(false);
+      return;
+    }
+    setScanOpen(true);
+    if (scanData) return;
+    setScanBusy(true);
+    setScanError(false);
+    try {
+      const data = await inspectGuildMember(guildId, member.id);
+      setScanData(data);
+    } catch {
+      setScanError(true);
+    } finally {
+      setScanBusy(false);
+    }
+  };
 
   return (
     <article className={`members-card${member.bot ? ' is-bot' : ''}${selected ? ' is-expanded' : ''}`} style={{ '--member-index': Math.min(index, 10) }}>
@@ -107,17 +136,19 @@ function MemberCard({ member, index = 0, actorId, capabilities, copy, language, 
             </button>
           </div>
         </div>
-        {!member.owner && member.id !== actorId && ((capabilities.moderate && (timedOut || !member.bot)) || capabilities.kick) && (
-          <div className="members-actions">
-            {capabilities.moderate && (timedOut || !member.bot) && <button type="button" className="members-action-button timeout" onClick={() => onSelectAction(member, timedOut ? 'release' : 'timeout')} disabled={busy}>
-              {timedOut ? <X size={13} aria-hidden="true" /> : <Clock3 size={13} aria-hidden="true" />}
-              {timedOut ? copy.release : copy.timeout}
-            </button>}
-            {capabilities.kick && <button type="button" className="members-action-button kick" onClick={() => onSelectAction(member, 'kick')} disabled={busy}>
-              <UserRound size={13} aria-hidden="true" />{copy.kick}
-            </button>}
-          </div>
-        )}
+        <div className="members-actions">
+          <button type="button" className="members-action-button" onClick={toggleScan} disabled={scanBusy}>
+            <Search size={13} aria-hidden="true" />
+            {scanBusy ? copy.scanning : copy.scan}
+          </button>
+          {!member.owner && member.id !== actorId && capabilities.moderate && (timedOut || !member.bot) && <button type="button" className="members-action-button timeout" onClick={() => onSelectAction(member, timedOut ? 'release' : 'timeout')} disabled={busy}>
+            {timedOut ? <X size={13} aria-hidden="true" /> : <Clock3 size={13} aria-hidden="true" />}
+            {timedOut ? copy.release : copy.timeout}
+          </button>}
+          {!member.owner && member.id !== actorId && capabilities.kick && <button type="button" className="members-action-button kick" onClick={() => onSelectAction(member, 'kick')} disabled={busy}>
+            <UserRound size={13} aria-hidden="true" />{copy.kick}
+          </button>}
+        </div>
       </div>
 
       <div className="members-meta-strip">
@@ -158,6 +189,29 @@ function MemberCard({ member, index = 0, actorId, capabilities, copy, language, 
       </div>
 
       {(copiedId === member.id || member.roles.some((role) => role.id === copiedId)) && <p className="members-copy-feedback" role="status">{copy.copied}</p>}
+
+      {scanOpen && (
+        <div style={{ marginTop: '0.75rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'rgba(255,255,255,0.02)', fontSize: '0.82rem', display: 'grid', gap: '0.45rem' }}>
+          {scanBusy && <span style={{ color: 'var(--muted)' }}>{copy.scanning}</span>}
+          {scanError && <span style={{ color: '#ef4444' }}>{copy.scanFailed}</span>}
+          {scanData && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9rem', alignItems: 'center' }}>
+              <span>
+                <strong>{copy.scanRisk}:</strong>{' '}
+                <span style={{ color: scanData.riskScore >= 70 ? '#ef4444' : scanData.riskScore >= 40 ? '#f59e0b' : '#22c55e', fontWeight: 700 }}>
+                  {scanData.riskScore}/100 ({String(scanData.riskLevel || '').toUpperCase()})
+                </span>
+              </span>
+              <span><strong>{copy.scanAge}:</strong> {scanData.accountAgeDays}{copy.scanDays}</span>
+              <span>
+                <strong>{copy.scanTracking}:</strong>{' '}
+                {scanData.trusted ? copy.scanTrusted : scanData.tracking?.active ? `${copy.scanActive} (${scanData.tracking.score})` : copy.scanNone}
+              </span>
+              <span><strong>{copy.scanAlerts}:</strong> {scanData.warningOrCriticalCount} ({scanData.eventsCount})</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {selected && (
         <form className="members-action-form" onSubmit={(event) => { event.preventDefault(); onSubmitAction(member, selected); }}>
@@ -377,7 +431,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
                 <div className="tracking-empty panel"><UsersRound size={21} aria-hidden="true" /><h2>{search || roleId ? copy.noMatches : copy.noMembers}</h2><p>{search || roleId ? copy.noMatches : copy.noMembersDescription}</p></div>
               ) : (
                 <section className="members-list" aria-label={copy.listLabel}>
-                  {members.map((member, index) => <MemberCard key={member.id} index={index} member={member} actorId={user?.id} capabilities={result?.capabilities || {}} copy={copy} language={language} selectedAction={selectedAction} activeRoleId={roleId} onFilterRole={(clickedRoleId) => { setRoleId((current) => current === clickedRoleId ? '' : clickedRoleId); resetPagination(); }} onSelectAction={(item, action) => { setSelectedAction({ memberId: item.id, action }); setActionState(null); setReason(''); }} onCopy={onCopy} copiedId={copiedId} busy={actionState?.status === 'pending'} actionError={actionState?.memberId === member.id ? actionState.error : null} actionState={actionState} reason={reason} setReason={setReason} durationHours={durationHours} setDurationHours={setDurationHours} onSubmitAction={onSubmitAction} onCancelAction={() => { setSelectedAction(null); setActionState(null); setReason(''); }} />)}
+                  {members.map((member, index) => <MemberCard key={member.id} guildId={guild.id} index={index} member={member} actorId={user?.id} capabilities={result?.capabilities || {}} copy={copy} language={language} selectedAction={selectedAction} activeRoleId={roleId} onFilterRole={(clickedRoleId) => { setRoleId((current) => current === clickedRoleId ? '' : clickedRoleId); resetPagination(); }} onSelectAction={(item, action) => { setSelectedAction({ memberId: item.id, action }); setActionState(null); setReason(''); }} onCopy={onCopy} copiedId={copiedId} busy={actionState?.status === 'pending'} actionError={actionState?.memberId === member.id ? actionState.error : null} actionState={actionState} reason={reason} setReason={setReason} durationHours={durationHours} setDurationHours={setDurationHours} onSubmitAction={onSubmitAction} onCancelAction={() => { setSelectedAction(null); setActionState(null); setReason(''); }} />)}
                 </section>
               )}
               {(currentPage > 1 || result?.hasMore) && <nav className="tracking-pagination" aria-label={copy.listLabel}><button type="button" className="tracking-reset-button" disabled={currentPage <= 1 || showLoading} onClick={() => { setPageCursors((values) => values.slice(0, -1)); setResult(null); }}><ChevronLeft size={14} aria-hidden="true" />{copy.previous}</button><span>{copy.page(currentPage)}</span><button type="button" className="tracking-reset-button" disabled={!result?.hasMore || !result.nextCursor || showLoading} onClick={() => { if (result.nextCursor) setPageCursors((values) => [...values, result.nextCursor]); setResult(null); }}>{copy.next}<ChevronRight size={14} aria-hidden="true" /></button></nav>}

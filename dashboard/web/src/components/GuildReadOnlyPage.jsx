@@ -26,6 +26,9 @@ const TRACKING_SETTINGS_DEFAULTS = {
 const SPAM_GUARD_SETTINGS_DEFAULTS = {
   enabled: true, crossChannelThreshold: 3, windowSeconds: 20, action: 'timeout', blockDangerousAttachments: true
 };
+const NEWCOMER_SANDBOX_DEFAULTS = {
+  enabled: false, durationHours: 24, blockLinks: true, blockMedia: true
+};
 const ANTINUKE_CATEGORIES = Object.keys(ANTINUKE_THRESHOLD_DEFAULTS);
 
 function createSettingsDraft(settings = {}) {
@@ -57,6 +60,7 @@ function createSettingsDraft(settings = {}) {
     raid: { ...RAID_SETTINGS_DEFAULTS, ...(modules.raid || {}) },
     tracking: { ...TRACKING_SETTINGS_DEFAULTS, ...(modules.tracking || {}) },
     spamGuard: { ...SPAM_GUARD_SETTINGS_DEFAULTS, ...(modules.spamGuard || {}) },
+    newcomerSandbox: { ...NEWCOMER_SANDBOX_DEFAULTS, ...(modules.newcomerSandbox || {}) },
     alerts: { channelId: modules.alerts?.channelId || '' },
     appeals: { reviewChannelId: modules.appeals?.reviewChannelId || '' }
   };
@@ -220,6 +224,14 @@ function serializeSettingsDraft(draft, changedSections) {
       blockDangerousAttachments: Boolean(draft.spamGuard.blockDangerousAttachments)
     };
   }
+  if (changedSections.includes('newcomerSandbox')) {
+    settings.newcomerSandbox = {
+      enabled: Boolean(draft.newcomerSandbox.enabled),
+      durationHours: Number(draft.newcomerSandbox.durationHours),
+      blockLinks: Boolean(draft.newcomerSandbox.blockLinks),
+      blockMedia: Boolean(draft.newcomerSandbox.blockMedia)
+    };
+  }
   return settings;
 }
 
@@ -266,7 +278,7 @@ function SettingsContent({
     setValidationError('');
   }, [data]);
 
-  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'alerts', 'appeals'].filter((section) =>
+  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'newcomerSandbox', 'alerts', 'appeals'].filter((section) =>
     JSON.stringify(draft[section]) !== JSON.stringify(baseline[section])
   );
   const trackingOrderValid =
@@ -329,6 +341,14 @@ function SettingsContent({
       Icon: MessageSquareWarning,
       enabled: draft.spamGuard.enabled,
       dirty: changedSections.includes('spamGuard')
+    },
+    {
+      id: 'newcomerSandbox',
+      label: t.newcomerSandboxModule,
+      description: t.newcomerSandboxDescription,
+      Icon: Lock,
+      enabled: draft.newcomerSandbox.enabled,
+      dirty: changedSections.includes('newcomerSandbox')
     },
     {
       id: 'alerts',
@@ -544,6 +564,23 @@ function SettingsContent({
                       </div>
                       <SettingToggle label={t.spamGuardAttachments} help={t.spamGuardAttachmentsHelp} t={t} checked={draft.spamGuard.blockDangerousAttachments} disabled={!canManageSettings || busy}
                         onChange={(value) => updateField('spamGuard', 'blockDangerousAttachments', value)} />
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'newcomerSandbox' && (
+                  <>
+                    <SettingToggle variant="hero" label={t.protectionEnabled} description={t.newcomerSandboxEnabledDesc} help={t.newcomerSandboxEnabledHelp} t={t} checked={draft.newcomerSandbox.enabled} disabled={!canManageSettings || busy}
+                      onChange={(value) => updateField('newcomerSandbox', 'enabled', value)} />
+                    <div className={`settings-subfields${!draft.newcomerSandbox.enabled ? ' is-dimmed' : ''}`}>
+                      <div className="settings-control-grid">
+                        <NumberSetting label={t.newcomerSandboxDuration} help={t.newcomerSandboxDurationHelp} t={t} value={draft.newcomerSandbox.durationHours} min="1" max="720" disabled={!canManageSettings || busy}
+                          onChange={(value) => updateField('newcomerSandbox', 'durationHours', value)} />
+                      </div>
+                      <SettingToggle label={t.newcomerSandboxBlockLinks} help={t.newcomerSandboxBlockLinksHelp} t={t} checked={draft.newcomerSandbox.blockLinks} disabled={!canManageSettings || busy}
+                        onChange={(value) => updateField('newcomerSandbox', 'blockLinks', value)} />
+                      <SettingToggle label={t.newcomerSandboxBlockMedia} help={t.newcomerSandboxBlockMediaHelp} t={t} checked={draft.newcomerSandbox.blockMedia} disabled={!canManageSettings || busy}
+                        onChange={(value) => updateField('newcomerSandbox', 'blockMedia', value)} />
                     </div>
                   </>
                 )}

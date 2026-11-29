@@ -240,6 +240,12 @@ function projectGuildSettings(row, guild) {
       ...copyAllowedValues(stored.spamGuard, ['action'], 'string')
     };
   }
+  if (isRecord(stored.newcomerSandbox)) {
+    modules.newcomerSandbox = {
+      ...copyAllowedValues(stored.newcomerSandbox, ['enabled', 'blockLinks', 'blockMedia'], 'boolean'),
+      ...copyAllowedValues(stored.newcomerSandbox, ['durationHours'])
+    };
+  }
 
   return {
     guild: { id: guild.id, name: guild.name },
@@ -578,11 +584,88 @@ export function createDashboardReadService({
     return readPage(readQuery, pagination, projectBackup, guild.id);
   }
 
+  async function inspectGuildMember({ sessionId, guildId, userId }) {
+    if (!/^\d{17,20}$/.test(userId || '')) {
+      throw new DashboardReadError('INVALID_QUERY', 'Invalid user id.');
+    }
+    const guild = await getAuthorizedGuild(sessionId, guildId, 'members-list');
+    const createdAtMs = Number((BigInt(userId) >> 22n) + 1420070400000n);
+    const accountAgeDays = Math.max(0, Math.floor((now() - createdAtMs) / 86_400_000));
+
+    let trackingRes;
+    let trustRes;
+    let eventsRes;
+    try {
+      [trackingRes, trustRes, eventsRes] = await Promise.all([
+        supabaseClient
+          .from('silent_tracking')
+          .select('score,risk_tier,expires_at,status')
+          .eq('guild_id', guild.id)
+          .eq('user_id', userId)
+          .eq('status', 'active')
+          .gt('expires_at', new Date(now()).toISOString())
+          .maybeSingle(),
+        supabaseClient
+          .from('staff_trust')
+          .select('user_id,note,created_at')
+          .eq('guild_id', guild.id)
+          .eq('user_id', userId)
+          .maybeSingle(),
+        supabaseClient
+          .from('security_events')
+          .select('id,event_type,severity,summary,created_at')
+          .eq('guild_id', guild.id)
+          .or(`target_id.eq.${userId},actor_id.eq.${userId}`)
+          .order('created_at', { ascending: false })
+          .limit(20)
+      ]);
+    } catch {
+      throw new DashboardReadError('READ_UNAVAILABLE');
+    }
+
+    const trusted = Boolean(trustRes?.data);
+    const tracking = trackingRes?.data || null;
+    const events = Array.isArray(eventsRes?.data) ? eventsRes.data : [];
+    const warningOrCritical = events.filter((e) => e.severity === 'warning' || e.severity === 'critical').length;
+
+    let riskScore = 0;
+    if (!trusted) {
+      if (accountAgeDays < 7) riskScore += 35;
+      else if (accountAgeDays < 30) riskScore += 20;
+      if (tracking) riskScore += Math.min(35, (Number(tracking.score) || 1) * 10);
+      riskScore += Math.min(30, warningOrCritical * 10);
+    }
+    riskScore = Math.max(0, Math.min(100, riskScore));
+    const riskLevel = riskScore >= 70 ? 'critical' : riskScore >= 40 ? 'high' : riskScore >= 20 ? 'medium' : 'low';
+
+    return {
+      userId,
+      createdAt: new Date(createdAtMs).toISOString(),
+      accountAgeDays,
+      trusted,
+      tracking: tracking
+        ? { active: true, score: tracking.score, tier: tracking.risk_tier || 'suspicious', expiresAt: tracking.expires_at }
+        : { active: false },
+      eventsCount: events.length,
+      warningOrCriticalCount: warningOrCritical,
+      recentEvents: events.slice(0, 5).map((row) => ({
+        id: row.id,
+        type: row.event_type,
+        severity: row.severity,
+        summary: row.summary,
+        createdAt: row.created_at
+      })),
+      riskScore,
+      riskLevel
+    };
+  }
+
   return Object.freeze({
     getOverview,
     listSecurityEvents,
     listActiveTracking,
     getGuildSettings,
-    listBackups
+    listBackups,
+    inspectGuildMember
   });
 }
