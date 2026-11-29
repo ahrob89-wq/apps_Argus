@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import { Archive, BellRing, Check, CircleAlert, Eye, FolderTree, HardDrive, Hash, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shield, ShieldAlert, Siren, Trash2, Users, X } from 'lucide-react';
+import { Archive, BellRing, Check, CircleAlert, Eye, FolderTree, HardDrive, Hash, Link2, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shield, ShieldAlert, Siren, Trash2, Users, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -28,6 +28,9 @@ const SPAM_GUARD_SETTINGS_DEFAULTS = {
 };
 const NEWCOMER_SANDBOX_DEFAULTS = {
   enabled: false, durationHours: 24, blockLinks: true, blockMedia: true
+};
+const LINK_POLICY_DEFAULTS = {
+  enabled: false, allowedRoleIds: [], allowedUserIds: []
 };
 const ANTINUKE_CATEGORIES = Object.keys(ANTINUKE_THRESHOLD_DEFAULTS);
 
@@ -61,6 +64,12 @@ function createSettingsDraft(settings = {}) {
     tracking: { ...TRACKING_SETTINGS_DEFAULTS, ...(modules.tracking || {}) },
     spamGuard: { ...SPAM_GUARD_SETTINGS_DEFAULTS, ...(modules.spamGuard || {}) },
     newcomerSandbox: { ...NEWCOMER_SANDBOX_DEFAULTS, ...(modules.newcomerSandbox || {}) },
+    linkPolicy: {
+      ...LINK_POLICY_DEFAULTS,
+      ...(modules.linkPolicy || {}),
+      allowedRoleIds: Array.isArray(modules.linkPolicy?.allowedRoleIds) ? modules.linkPolicy.allowedRoleIds : [],
+      allowedUserIds: Array.isArray(modules.linkPolicy?.allowedUserIds) ? modules.linkPolicy.allowedUserIds : []
+    },
     alerts: { channelId: modules.alerts?.channelId || '' },
     appeals: { reviewChannelId: modules.appeals?.reviewChannelId || '' }
   };
@@ -232,6 +241,15 @@ function serializeSettingsDraft(draft, changedSections) {
       blockMedia: Boolean(draft.newcomerSandbox.blockMedia)
     };
   }
+  if (changedSections.includes('linkPolicy')) {
+    settings.linkPolicy = {
+      enabled: Boolean(draft.linkPolicy.enabled),
+      allowedRoleIds: [...draft.linkPolicy.allowedRoleIds],
+      allowedUserIds: [...draft.linkPolicy.allowedUserIds]
+        .map((id) => String(id).trim())
+        .filter((id) => /^\d{17,20}$/.test(id))
+    };
+  }
   return settings;
 }
 
@@ -278,7 +296,7 @@ function SettingsContent({
     setValidationError('');
   }, [data]);
 
-  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'newcomerSandbox', 'alerts', 'appeals'].filter((section) =>
+  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'newcomerSandbox', 'linkPolicy', 'alerts', 'appeals'].filter((section) =>
     JSON.stringify(draft[section]) !== JSON.stringify(baseline[section])
   );
   const trackingOrderValid =
@@ -349,6 +367,14 @@ function SettingsContent({
       Icon: Lock,
       enabled: draft.newcomerSandbox.enabled,
       dirty: changedSections.includes('newcomerSandbox')
+    },
+    {
+      id: 'linkPolicy',
+      label: t.linkPolicyModule,
+      description: t.linkPolicyDescription,
+      Icon: Link2,
+      enabled: draft.linkPolicy.enabled,
+      dirty: changedSections.includes('linkPolicy')
     },
     {
       id: 'alerts',
@@ -581,6 +607,52 @@ function SettingsContent({
                         onChange={(value) => updateField('newcomerSandbox', 'blockLinks', value)} />
                       <SettingToggle label={t.newcomerSandboxBlockMedia} help={t.newcomerSandboxBlockMediaHelp} t={t} checked={draft.newcomerSandbox.blockMedia} disabled={!canManageSettings || busy}
                         onChange={(value) => updateField('newcomerSandbox', 'blockMedia', value)} />
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'linkPolicy' && (
+                  <>
+                    <SettingToggle variant="hero" label={t.linkPolicyEnabled} description={t.linkPolicyEnabledDesc} help={t.linkPolicyEnabledHelp} t={t} checked={draft.linkPolicy.enabled} disabled={!canManageSettings || busy}
+                      onChange={(value) => updateField('linkPolicy', 'enabled', value)} />
+                    <div className={`settings-subfields${!draft.linkPolicy.enabled ? ' is-dimmed' : ''}`}>
+                      <SettingField label={t.linkPolicyRoleExceptions} description={t.linkPolicyRoleExceptionsHelp} help={t.linkPolicyRoleExceptionsHelp} t={t}>
+                        <div className="link-policy-role-grid">
+                          {roleOptions.map((role) => {
+                            const checked = draft.linkPolicy.allowedRoleIds.includes(role.id);
+                            return (
+                              <label key={role.id} className={`link-policy-role-option${checked ? ' is-checked' : ''}`}>
+                                <input type="checkbox" checked={checked} disabled={!canManageSettings || busy}
+                                  onChange={(event) => setDraft((current) => {
+                                    const selected = new Set(current.linkPolicy.allowedRoleIds);
+                                    if (event.target.checked) selected.add(role.id);
+                                    else selected.delete(role.id);
+                                    return { ...current, linkPolicy: { ...current.linkPolicy, allowedRoleIds: [...selected] } };
+                                  })} />
+                                <span>{role.name}</span>
+                              </label>
+                            );
+                          })}
+                          {!roleOptions.length && <small>{t.linkPolicyNoRoles}</small>}
+                        </div>
+                      </SettingField>
+                      <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
+                        <textarea
+                          value={draft.linkPolicy.allowedUserIds.join('\n')}
+                          rows={4}
+                          disabled={!canManageSettings || busy}
+                          placeholder={t.linkPolicyUserPlaceholder}
+                          onChange={(event) => {
+                            const ids = [...new Set(event.target.value
+                              .split(/[\s,\n]+/)
+                              .map((id) => id.trim())
+                              .filter(Boolean)
+                              .slice(0, 100))];
+                            setDraft((current) => ({ ...current, linkPolicy: { ...current.linkPolicy, allowedUserIds: ids } }));
+                          }}
+                        />
+                      </SettingField>
+                      <p className="settings-owner-note panel"><Shield size={16} aria-hidden="true" /><span>{t.linkPolicyAutoExceptions}</span></p>
                     </div>
                   </>
                 )}

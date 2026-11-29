@@ -248,6 +248,18 @@ function projectGuildSettings(row, guild) {
       ...copyAllowedValues(newcomerSandboxStored, ['durationHours'])
     };
   }
+  const linkPolicyStored = isRecord(stored.link_policy) ? stored.link_policy : stored.linkPolicy;
+  if (isRecord(linkPolicyStored)) {
+    modules.linkPolicy = {
+      ...copyAllowedValues(linkPolicyStored, ['enabled'], 'boolean'),
+      allowedRoleIds: Array.isArray(linkPolicyStored.allowedRoleIds)
+        ? linkPolicyStored.allowedRoleIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
+        : [],
+      allowedUserIds: Array.isArray(linkPolicyStored.allowedUserIds)
+        ? linkPolicyStored.allowedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
+        : []
+    };
+  }
 
   return {
     guild: { id: guild.id, name: guild.name },
