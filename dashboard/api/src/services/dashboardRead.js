@@ -233,17 +233,19 @@ function projectGuildSettings(row, guild) {
   if (isRecord(stored.appeals)) {
     modules.appeals = { reviewChannelId: typeof stored.appeals.reviewChannelId === 'string' ? stored.appeals.reviewChannelId : null };
   }
-  if (isRecord(stored.spamGuard)) {
+  const spamGuardStored = isRecord(stored.spam_guard) ? stored.spam_guard : stored.spamGuard;
+  if (isRecord(spamGuardStored)) {
     modules.spamGuard = {
-      ...copyAllowedValues(stored.spamGuard, ['enabled', 'blockDangerousAttachments'], 'boolean'),
-      ...copyAllowedValues(stored.spamGuard, ['crossChannelThreshold', 'windowSeconds']),
-      ...copyAllowedValues(stored.spamGuard, ['action'], 'string')
+      ...copyAllowedValues(spamGuardStored, ['enabled', 'blockDangerousAttachments'], 'boolean'),
+      ...copyAllowedValues(spamGuardStored, ['crossChannelThreshold', 'windowSeconds']),
+      ...copyAllowedValues(spamGuardStored, ['action'], 'string')
     };
   }
-  if (isRecord(stored.newcomerSandbox)) {
+  const newcomerSandboxStored = isRecord(stored.newcomer_sandbox) ? stored.newcomer_sandbox : stored.newcomerSandbox;
+  if (isRecord(newcomerSandboxStored)) {
     modules.newcomerSandbox = {
-      ...copyAllowedValues(stored.newcomerSandbox, ['enabled', 'blockLinks', 'blockMedia'], 'boolean'),
-      ...copyAllowedValues(stored.newcomerSandbox, ['durationHours'])
+      ...copyAllowedValues(newcomerSandboxStored, ['enabled', 'blockLinks', 'blockMedia'], 'boolean'),
+      ...copyAllowedValues(newcomerSandboxStored, ['durationHours'])
     };
   }
 
