@@ -1359,6 +1359,403 @@ html[dir="rtl"] .pulse-meter-track > b { transform-origin: right center; }
 .analytics-page-footer { margin-top: auto; padding-top: 20px; }
 .mobile-nav-open .sidebar { box-shadow: 12px 0 35px rgba(0, 0, 0, .45); }
 
+/* ==========================================================================
+   Cyber Energy Core - Server Vulnerability Scanner
+   ========================================================================== */
+.vulnerability-scanner-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(225, 29, 72, 0.12), transparent 75%), var(--panel);
+  border: 1px solid var(--border);
+  border-inline-start: 2px solid var(--rose);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.vulnerability-scanner-card:hover {
+  border-color: light-dark(rgba(159, 90, 82, .38), rgba(225, 29, 72, .38));
+}
+
+.scanner-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.scanner-card-header-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.scanner-card-icon-badge {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--rose-hi);
+  background: var(--rose-soft);
+  border: 1px solid light-dark(rgba(159, 90, 82, .26), rgba(197, 139, 125, .26));
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.scanner-card-title h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 680;
+  color: light-dark(#1e1d1a, #f1f0ec);
+  line-height: 1.25;
+}
+
+.scanner-card-title p {
+  margin: 3px 0 0;
+  font-size: 10px;
+  color: light-dark(#73747c, #92949d);
+  line-height: 1.35;
+}
+
+.scanner-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 9.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.scanner-live-badge .scanner-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+  animation: corePulse 1.8s infinite;
+}
+
+/* Reactor Stage */
+.scanner-reactor-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 6px;
+  position: relative;
+}
+
+.scanner-energy-reactor {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(20, 20, 28, 0.95) 0%, rgba(10, 10, 15, 0.98) 70%, rgba(225, 29, 72, 0.15) 100%);
+  border: 2px solid light-dark(rgba(159, 90, 82, .3), rgba(225, 29, 72, .35));
+  cursor: pointer;
+  outline: none;
+  transition: transform .22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow .22s ease, border-color .22s ease;
+  box-shadow: 0 0 24px rgba(225, 29, 72, 0.16), inset 0 0 16px rgba(225, 29, 72, 0.12);
+}
+
+.scanner-energy-reactor:hover:not(:disabled) {
+  transform: scale(1.04);
+  border-color: var(--gold);
+  box-shadow: 0 0 32px rgba(225, 29, 72, 0.35), inset 0 0 20px rgba(225, 29, 72, 0.2);
+}
+
+.scanner-energy-reactor:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.scanner-energy-reactor.is-scanning {
+  cursor: wait;
+  border-color: var(--gold);
+  box-shadow: 0 0 38px rgba(225, 29, 72, 0.45), inset 0 0 24px rgba(225, 29, 72, 0.3);
+}
+
+/* Outer Rotating Radar Ring */
+.scanner-reactor-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px dashed light-dark(rgba(159, 90, 82, .3), rgba(225, 29, 72, .4));
+  pointer-events: none;
+  animation: radarRotate 18s linear infinite;
+}
+
+.scanner-energy-reactor.is-scanning .scanner-reactor-ring {
+  border-style: solid;
+  border-color: transparent;
+  border-top-color: var(--gold);
+  border-right-color: var(--gold);
+  animation: radarRotate 1.1s linear infinite;
+  box-shadow: 0 0 16px var(--gold);
+}
+
+/* Radar Sweep Conic Gradient */
+.scanner-radar-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 270deg, rgba(225, 29, 72, 0.38) 360deg);
+  animation: radarRotate 1.4s linear infinite;
+  pointer-events: none;
+}
+
+/* Inside Energy Core Elements */
+.scanner-core-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  z-index: 2;
+  text-align: center;
+}
+
+.scanner-core-score {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.scanner-core-grade {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.scanner-core-idle-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--rose-hi);
+  margin-bottom: 2px;
+  transition: transform .2s ease;
+}
+
+.scanner-energy-reactor:hover .scanner-core-idle-icon {
+  transform: scale(1.12);
+  color: var(--gold);
+}
+
+.scanner-core-action-text {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: light-dark(#2e2d28, #f0efe9);
+  line-height: 1.2;
+}
+
+.scanner-core-sub-action {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* Status message under the reactor */
+.scanner-status-step {
+  margin-top: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--rose-hi);
+  min-height: 16px;
+  text-align: center;
+  animation: fadeInOut .4s ease;
+}
+
+/* Result metrics row */
+.scanner-metrics-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.scanner-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scanner-metric-pill.is-pass { color: #22c55e; }
+.scanner-metric-pill.is-warn { color: #f59e0b; }
+.scanner-metric-pill.is-crit { color: #ef4444; }
+
+.scanner-metric-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Rescan button */
+.scanner-rescan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--rose-hi);
+  background: var(--rose-soft);
+  border: 1px solid light-dark(rgba(159, 90, 82, .26), rgba(197, 139, 125, .26));
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .16s ease;
+}
+
+.scanner-rescan-btn:hover:not(:disabled) {
+  color: #fff;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.scanner-rescan-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Improvements Section ("الجوانب التي تحتاج تحسين") */
+.scanner-issues-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.scanner-issues-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 680;
+  color: light-dark(#302f2a, #e5e3dd);
+}
+
+.scanner-issues-count {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.scanner-issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+.scanner-issue-item {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+.scanner-issue-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scanner-issue-title-row strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: light-dark(#22211c, #eae9e5);
+}
+
+.scanner-issue-desc {
+  margin: 0;
+  font-size: 9.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.scanner-issue-fix {
+  margin: 2px 0 0;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  line-height: 1.45;
+  background: rgba(245, 158, 11, 0.08);
+  border-inline-start: 2px solid #f59e0b;
+  color: #f59e0b;
+}
+
+.scanner-issue-fix.is-critical {
+  background: rgba(239, 68, 68, 0.08);
+  border-inline-start-color: #ef4444;
+  color: #ef4444;
+}
+
+.scanner-all-secure-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  color: #22c55e;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+@keyframes radarRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes corePulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes fadeInOut {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+
 @media (max-width: 1180px) {
   .analytics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

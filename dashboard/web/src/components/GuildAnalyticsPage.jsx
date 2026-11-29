@@ -12,8 +12,10 @@ import {
   RefreshCw,
   Shield,
   ShieldAlert,
+  Sparkles,
   Users,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import {
   Area,
@@ -114,19 +116,29 @@ const analyticsCopy = {
     online: 'Bot online',
     offline: 'Bot offline',
     timestampInvalid: 'Time unavailable',
-    auditTitle: 'Server Security Audit',
-    auditSubtitle: 'Permissions, role hierarchy, log channel privacy, and active protections.',
+    auditTitle: 'Vulnerability Scanner',
+    auditSubtitle: 'Deep server permissions, roles, and defenses audit.',
     auditScore: 'Security score',
-    auditRun: 'Run audit',
-    auditRunning: 'Auditing…',
-    auditEmpty: 'No security audit has been run yet.',
-    auditEmptyHint: 'Run /argus audit in your Discord server to generate a 0–100% security report.',
+    auditRun: 'Start Security Scan',
+    auditRunning: 'Scanning Server…',
+    auditEmpty: 'Ready for full scan',
+    auditEmptyHint: 'Click the energy reactor to analyze vulnerabilities and risks instantly.',
     auditPassed: 'Passed',
     auditWarnings: 'Warnings',
     auditCritical: 'Critical',
     auditFix: 'How to fix',
     auditLastRun: 'Last audited',
-    auditBridgeHint: 'Run /argus audit in Discord, then click Refresh data to view the latest report.'
+    auditBridgeHint: 'Run /argus audit in Discord, then click Refresh data to view the latest report.',
+    auditNeedsImprovement: 'Areas needing improvement',
+    auditAllSecure: 'Server fully hardened with no active vulnerabilities!',
+    auditRescan: 'Re-scan server',
+    scanningSteps: [
+      'Auditing Administrator & role hierarchy…',
+      'Checking security log channel privacy…',
+      'Analyzing bot permissions and position…',
+      'Verifying anti-nuke & raid protection…',
+      'Generating vulnerability report…'
+    ]
   },
   ar: {
     eyebrow: 'مؤشرات أمان السيرفر',
@@ -194,18 +206,28 @@ const analyticsCopy = {
     offline: 'البوت متوقف',
     timestampInvalid: 'الوقت غير متاح',
     auditTitle: 'فاحص ثغرات السيرفر',
-    auditSubtitle: 'فحص الصلاحيات، ترتيب رتب البوت، خصوصية قناة السجلات، والأنظمة المفعّلة.',
+    auditSubtitle: 'فحص عميق لصلاحيات ورتب وحماية السيرفر.',
     auditScore: 'تقييم الأمان',
-    auditRun: 'تشغيل الفحص',
-    auditRunning: 'جارٍ الفحص…',
-    auditEmpty: 'لم يتم إجراء فحص أمني بعد.',
-    auditEmptyHint: 'نفّذ الأمر /argus audit داخل السيرفر في ديسكورد لإنشاء تقرير الأمان من 100%.',
+    auditRun: 'بدء الفحص الأمني',
+    auditRunning: 'جارٍ الفحص والتحليل…',
+    auditEmpty: 'جاهز لإجراء فحص شامل',
+    auditEmptyHint: 'اضغط على مفاعل الفحص لتحليل ثغرات السيرفر ونقاط الضعف فوراً.',
     auditPassed: 'سليم',
     auditWarnings: 'تحذيرات',
     auditCritical: 'حرجة',
     auditFix: 'الحل المقترح',
     auditLastRun: 'آخر فحص',
-    auditBridgeHint: 'نفّذ الأمر /argus audit في ديسكورد ثم اضغط تحديث البيانات لعرض أحدث تقرير.'
+    auditBridgeHint: 'نفّذ الأمر /argus audit في ديسكورد ثم اضغط تحديث البيانات لعرض أحدث تقرير.',
+    auditNeedsImprovement: 'الجوانب التي تحتاج تحسين',
+    auditAllSecure: 'السيرفر محصن بالكامل! لا توجد ثغرات نشطة.',
+    auditRescan: 'إعادة فحص السيرفر',
+    scanningSteps: [
+      'فحص صلاحيات الأدمن والرتب العليا…',
+      'فحص خصوصية وأذونات قناة السجلات…',
+      'تحليل ترتيب رتب البوت وصلاحياته…',
+      'التحقق من أنظمة مكافحة التخريب والغارات…',
+      'إنشاء تقرير الثغرات والتوصيات…'
+    ]
   }
 };
 
@@ -330,6 +352,194 @@ function RecentSignal({ event, language, copy, t }) {
       </div>
       <time dateTime={event.createdAt}>{formatDashboardTimestamp(event.createdAt, language, copy.timestampInvalid)}</time>
     </li>
+  );
+}
+
+function ServerVulnerabilityScanner({ audit, onRunAudit, busy, language, copy, t, auditMessage }) {
+  const [stepIndex, setStepIndex] = useState(0);
+
+  useEffect(() => {
+    if (!busy) return;
+    const interval = setInterval(() => {
+      setStepIndex((prev) => (prev + 1) % (copy.scanningSteps?.length || 1));
+    }, 800);
+    return () => clearInterval(interval);
+  }, [busy, copy.scanningSteps]);
+
+  const severityOrder = { critical: 0, warn: 1, pass: 2 };
+  const sortedChecks = useMemo(() => {
+    if (!audit?.checks) return [];
+    return [...audit.checks].sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3));
+  }, [audit?.checks]);
+
+  const issues = useMemo(() => {
+    return sortedChecks.filter((c) => c.severity === 'critical' || c.severity === 'warn');
+  }, [sortedChecks]);
+
+  const score = audit?.score ?? 0;
+  const scoreColor = !audit
+    ? 'var(--muted)'
+    : audit.status === 'secure'
+      ? '#22c55e'
+      : audit.status === 'warning'
+        ? '#f59e0b'
+        : '#ef4444';
+
+  const grade = audit?.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B' : score >= 60 ? 'C' : 'F');
+
+  return (
+    <article className="vulnerability-scanner-card">
+      <div className="scanner-card-header">
+        <div className="scanner-card-header-info">
+          <div className="scanner-card-icon-badge">
+            <Zap size={18} aria-hidden="true" />
+          </div>
+          <div className="scanner-card-title">
+            <h3>{copy.auditTitle}</h3>
+            <p>{copy.auditSubtitle}</p>
+          </div>
+        </div>
+        <span className="scanner-live-badge">
+          <span className="scanner-pulse-dot" />
+          {audit ? copy.auditScore : (language === 'ar' ? 'جاهز' : 'Ready')}
+        </span>
+      </div>
+
+      <div className="scanner-reactor-stage">
+        <button
+          type="button"
+          className={`scanner-energy-reactor${busy ? ' is-scanning' : ''}`}
+          onClick={onRunAudit}
+          disabled={busy}
+          title={audit ? copy.auditRescan : copy.auditRun}
+          aria-label={audit ? copy.auditRescan : copy.auditRun}
+        >
+          <span className="scanner-reactor-ring" aria-hidden="true" />
+          {busy && <span className="scanner-radar-beam" aria-hidden="true" />}
+
+          <div className="scanner-core-content">
+            {busy ? (
+              <>
+                <RefreshCw size={26} className="analytics-refreshing" style={{ color: 'var(--gold)' }} />
+                <span className="scanner-core-action-text" style={{ color: 'var(--gold)' }}>
+                  {language === 'ar' ? 'جارٍ الفحص' : 'Scanning'}
+                </span>
+              </>
+            ) : audit ? (
+              <>
+                <span className="scanner-core-score" style={{ color: scoreColor }}>
+                  {score}%
+                </span>
+                <span
+                  className="scanner-core-grade"
+                  style={{ background: `${scoreColor}22`, color: scoreColor }}
+                >
+                  {grade}
+                </span>
+              </>
+            ) : (
+              <>
+                <div className="scanner-core-idle-icon">
+                  <ShieldAlert size={28} />
+                </div>
+                <span className="scanner-core-action-text">{copy.auditRun}</span>
+                <span className="scanner-core-sub-action">{language === 'ar' ? 'انقر للفحص' : 'Click to scan'}</span>
+              </>
+            )}
+          </div>
+        </button>
+
+        {busy && (
+          <div className="scanner-status-step" aria-live="polite">
+            {copy.scanningSteps?.[stepIndex] || copy.auditRunning}
+          </div>
+        )}
+      </div>
+
+      {auditMessage && (
+        <p style={{ margin: '0', fontSize: '0.8rem', color: '#f59e0b', textAlign: 'center' }}>
+          {auditMessage}
+        </p>
+      )}
+
+      {audit && (
+        <>
+          <div className="scanner-metrics-row">
+            <span className="scanner-metric-pill is-pass">
+              <span className="scanner-metric-dot" />
+              {formatNumber(audit.summary?.passed || 0, language)} {copy.auditPassed}
+            </span>
+            <span className="scanner-metric-pill is-warn">
+              <span className="scanner-metric-dot" />
+              {formatNumber(audit.summary?.warnings || 0, language)} {copy.auditWarnings}
+            </span>
+            <span className="scanner-metric-pill is-crit">
+              <span className="scanner-metric-dot" />
+              {formatNumber(audit.summary?.critical || 0, language)} {copy.auditCritical}
+            </span>
+          </div>
+
+          <div className="scanner-issues-section">
+            <div className="scanner-issues-header">
+              <span>{copy.auditNeedsImprovement}</span>
+              {issues.length > 0 ? (
+                <span className="scanner-issues-count">{issues.length}</span>
+              ) : (
+                <span style={{ color: '#22c55e', fontSize: '9.5px' }}>✓ 0</span>
+              )}
+            </div>
+
+            {issues.length === 0 ? (
+              <div className="scanner-all-secure-card">
+                <Sparkles size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>{copy.auditAllSecure}</span>
+              </div>
+            ) : (
+              <div className="scanner-issues-list">
+                {issues.map((check) => {
+                  const isCritical = check.severity === 'critical';
+                  const dotColor = isCritical ? '#ef4444' : '#f59e0b';
+                  const title = language === 'ar' ? (check.titleAr || check.titleEn) : (check.titleEn || check.titleAr);
+                  const detail = language === 'ar' ? (check.detailAr || check.detailEn) : (check.detailEn || check.detailAr);
+                  const fix = language === 'ar' ? (check.remediationAr || check.remediationEn) : (check.remediationEn || check.remediationAr);
+
+                  return (
+                    <div key={check.id} className="scanner-issue-item">
+                      <div className="scanner-issue-title-row">
+                        <strong>
+                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: dotColor, flexShrink: 0 }} />
+                          {title}
+                        </strong>
+                        <span style={{ color: dotColor, fontWeight: 700, fontSize: '9px' }}>
+                          {isCritical ? copy.auditCritical : copy.auditWarnings}
+                        </span>
+                      </div>
+                      <p className="scanner-issue-desc">{detail}</p>
+                      {fix && (
+                        <div className={`scanner-issue-fix${isCritical ? ' is-critical' : ''}`}>
+                          <strong>{copy.auditFix}: </strong>
+                          {fix}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="scanner-rescan-btn"
+              onClick={onRunAudit}
+              disabled={busy}
+            >
+              <RefreshCw size={13} aria-hidden="true" className={busy ? 'analytics-refreshing' : ''} />
+              <span>{busy ? copy.auditRunning : copy.auditRescan}</span>
+            </button>
+          </div>
+        </>
+      )}
+    </article>
   );
 }
 
@@ -712,99 +922,6 @@ export default function GuildAnalyticsPage({
                 <p className="live-activity-note"><span><Activity size={15} aria-hidden="true" /></span><span><strong>{copy.noActivity}</strong><small>{copy.noActivityDetail}</small></span></p>
               )}
 
-              {(() => {
-                const audit = overview.securityAudit;
-                const severityOrder = { critical: 0, warn: 1, pass: 2 };
-                const sortedChecks = audit?.checks
-                  ? [...audit.checks].sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
-                  : [];
-                const scoreColor = !audit
-                  ? 'var(--muted)'
-                  : audit.status === 'secure'
-                    ? '#22c55e'
-                    : audit.status === 'warning'
-                      ? '#f59e0b'
-                      : '#ef4444';
-                return (
-                  <section className="panel" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
-                    <div className="analytics-panel-heading" style={{ marginBottom: '1rem' }}>
-                      <div>
-                        <h2>{copy.auditTitle}</h2>
-                        <p>{copy.auditSubtitle}</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="refresh-button"
-                        onClick={handleRunAudit}
-                        disabled={auditBusy}
-                      >
-                        <Shield size={14} aria-hidden="true" />
-                        <span>{auditBusy ? copy.auditRunning : copy.auditRun}</span>
-                      </button>
-                    </div>
-                    {auditMessage && (
-                      <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: '#f59e0b' }}>
-                        {auditMessage}
-                      </p>
-                    )}
-                    {audit ? (
-                      <div style={{ display: 'grid', gap: '1rem' }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.9rem 1rem', borderRadius: '12px', border: '1px solid var(--border)', background: 'rgba(255,255,255,0.02)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-                            <div style={{ width: '56px', height: '56px', borderRadius: '14px', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: '1.15rem', border: `2px solid ${scoreColor}`, color: scoreColor }}>
-                              {audit.score}%
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{copy.auditScore} · <strong>{audit.grade}</strong></div>
-                              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: '0.2rem' }}>
-                                {copy.auditLastRun}: {audit.auditedAt ? formatDashboardTimestamp(audit.auditedAt, language) : '—'}
-                              </div>
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.84rem' }}>
-                            <span style={{ color: '#22c55e', fontWeight: 600 }}>● {copy.auditPassed}: {formatNumber(audit.summary?.passed || 0, language)}</span>
-                            <span style={{ color: '#f59e0b', fontWeight: 600 }}>● {copy.auditWarnings}: {formatNumber(audit.summary?.warnings || 0, language)}</span>
-                            <span style={{ color: '#ef4444', fontWeight: 600 }}>● {copy.auditCritical}: {formatNumber(audit.summary?.critical || 0, language)}</span>
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem' }}>
-                          {sortedChecks.map((check) => {
-                            const dotColor = check.severity === 'pass' ? '#22c55e' : check.severity === 'warn' ? '#f59e0b' : '#ef4444';
-                            const title = language === 'ar' ? (check.titleAr || check.titleEn) : (check.titleEn || check.titleAr);
-                            const detail = language === 'ar' ? (check.detailAr || check.detailEn) : (check.detailEn || check.detailAr);
-                            const fix = language === 'ar' ? (check.remediationAr || check.remediationEn) : (check.remediationEn || check.remediationAr);
-                            return (
-                              <div key={check.id} style={{ padding: '0.85rem', borderRadius: '10px', border: '1px solid var(--border)', display: 'grid', gap: '0.35rem', alignContent: 'start' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                  <strong style={{ fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                                    <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: dotColor, flexShrink: 0 }} />
-                                    {title}
-                                  </strong>
-                                  <small style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{check.points}/{check.maxPoints}</small>
-                                </div>
-                                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)' }}>{detail}</p>
-                                {fix && (
-                                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: dotColor }}>
-                                    <strong>{copy.auditFix}:</strong> {fix}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="analytics-events-empty">
-                        <ShieldAlert size={22} aria-hidden="true" />
-                        <p><strong>{copy.auditEmpty}</strong></p>
-                        <small style={{ color: 'var(--muted)' }}>{copy.auditEmptyHint}</small>
-                      </div>
-                    )}
-                  </section>
-                );
-              })()}
-
               <section className="analytics-bottom-grid">
                 <article className="panel analytics-events-panel">
                   <div className="analytics-panel-heading">
@@ -816,16 +933,15 @@ export default function GuildAnalyticsPage({
                 </article>
 
                 <aside className="analytics-insights-column">
-                  <article className="analytics-insight-card analytics-peak-card">
-                    <span className="analytics-insight-icon"><Activity size={17} aria-hidden="true" /></span>
-                    <div><small>{copy.highestDay}</small><strong>{highestDay && highestDay.total > 0 ? formatDashboardChartDate(highestDay.date, language) : '—'}</strong><p>{highestDay ? `${formatNumber(highestDay.total, language)} ${copy.events}` : copy.noDailyEvents}</p></div>
-                  </article>
-                  <button className="analytics-insight-card analytics-tracking-link" type="button" onClick={() => onNavigate(`/guilds/${guild.id}/tracking`)}>
-                    <span className="analytics-insight-icon"><Users size={17} aria-hidden="true" /></span>
-                    <div><small>{copy.trackedMembers}</small><strong>{activeTracked === null ? '—' : formatNumber(activeTracked, language)}</strong><p>{copy.viewTracking}</p></div>
-                    <ArrowUpRight size={15} aria-hidden="true" />
-                  </button>
-                  <p className="analytics-location-note"><MapPinOff size={16} aria-hidden="true" /><span>{copy.noLocation}</span></p>
+                  <ServerVulnerabilityScanner
+                    audit={overview?.securityAudit}
+                    onRunAudit={handleRunAudit}
+                    busy={auditBusy}
+                    language={language}
+                    copy={copy}
+                    t={t}
+                    auditMessage={auditMessage}
+                  />
                 </aside>
               </section>
 
