@@ -89,7 +89,30 @@ export default function LandingPage({ language, authenticated, onLanguageToggle,
         </a>
 
         <nav className="landing-nav" aria-label={copy.navigation}>
-          <a href="/features">{copy.featuresLink}</a>
+          <div className="landing-nav-dropdown-wrap">
+            <a className="landing-nav-trigger" href="/features">
+              <span>{copy.featuresLink}</span>
+              <span className="landing-nav-caret" aria-hidden="true">▾</span>
+            </a>
+            <div className="landing-nav-dropdown" role="menu">
+              <a href="/features" role="menuitem">
+                <strong>{language === 'ar' ? 'مكافحة التخريب (Anti-Nuke)' : 'Anti-Nuke Defense'}</strong>
+                <small>{language === 'ar' ? 'يوقف الحذف الجماعي للقنوات والرتب' : 'Stops mass channel & role deletions'}</small>
+              </a>
+              <a href="/features" role="menuitem">
+                <strong>{language === 'ar' ? 'كاشف الاحتيال الذكي (AI)' : 'AI Scam Shield'}</strong>
+                <small>{language === 'ar' ? 'يرصد رسائل النيترو المزيفة والتصيد' : 'Catches fake Nitro & phishing lures'}</small>
+              </a>
+              <a href="/features" role="menuitem">
+                <strong>{language === 'ar' ? 'أمان الروابط' : 'Link Security'}</strong>
+                <small>{language === 'ar' ? 'القائمة البيضاء والسوداء والحظر الشامل' : 'Whitelist, blacklist & strict mode'}</small>
+              </a>
+              <a href="/features" role="menuitem">
+                <strong>{language === 'ar' ? 'النسخ الاحتياطي التلقائي' : 'Auto Backups'}</strong>
+                <small>{language === 'ar' ? 'لقطات يومية وأسبوعية وشهرية وسنوية' : 'Daily, weekly & monthly snapshots'}</small>
+              </a>
+            </div>
+          </div>
           <a href="/privacy">{copy.privacyLink}</a>
           <a href="/setup">{copy.setupLink}</a>
         </nav>

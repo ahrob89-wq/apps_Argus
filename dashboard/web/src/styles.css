@@ -2606,9 +2606,17 @@ html[dir="rtl"] .pulse-meter-track > b { transform-origin: right center; }
 .landing-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font: 800 19px/1 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif; letter-spacing: -.4px; }
 .landing-brand-mark { width: 32px; height: 32px; display: grid; place-items: center; color: #ffffff; background: var(--gold); border-radius: 9px; box-shadow: 0 0 16px var(--gold-soft); }
 .landing-brand-period { color: var(--gold); }
-.landing-nav { display: flex; align-items: center; gap: 22px; margin-inline: auto; }
-.landing-nav a { padding: 7px 13px; border-radius: 9px; border: 1px solid transparent; color: var(--muted); font-size: 13px; font-weight: 600; transition: color .16s ease, background .16s ease, border-color .16s ease; }
-.landing-nav a:hover { color: var(--text); background: var(--gold-soft); border-color: light-dark(rgba(61, 122, 90, .24), rgba(91, 154, 120, .28)); }
+.landing-nav { display: flex; align-items: center; gap: 38px; margin-inline: auto; }
+.landing-nav > a, .landing-nav-trigger { display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 9px; border: 1px solid transparent; color: var(--muted); font-size: 13px; font-weight: 600; transition: color .16s ease, background .16s ease, border-color .16s ease; }
+.landing-nav > a:hover, .landing-nav-dropdown-wrap:hover .landing-nav-trigger { color: var(--text); background: var(--gold-soft); border-color: light-dark(rgba(61, 122, 90, .24), rgba(91, 154, 120, .28)); }
+.landing-nav-caret { font-size: 10px; opacity: .8; }
+.landing-nav-dropdown-wrap { position: relative; }
+.landing-nav-dropdown { position: absolute; top: calc(100% + 10px); inset-inline-start: 0; width: 270px; padding: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 18px 40px rgba(0, 0, 0, .32); display: none; gap: 4px; z-index: 50; }
+.landing-nav-dropdown-wrap:hover .landing-nav-dropdown, .landing-nav-dropdown-wrap:focus-within .landing-nav-dropdown { display: grid; }
+.landing-nav-dropdown a { display: grid; gap: 2px; padding: 9px 11px; border-radius: 9px; text-decoration: none; color: var(--text); transition: background .14s ease; }
+.landing-nav-dropdown a:hover { background: var(--gold-soft); }
+.landing-nav-dropdown strong { font-size: 12.5px; font-weight: 650; }
+.landing-nav-dropdown small { font-size: 11px; color: var(--muted); }
 .landing-header-actions { display: flex; align-items: center; gap: 15px; }
 .landing-footer-link { display: inline-flex; align-items: center; gap: 7px; color: var(--rose-hi); background: transparent; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 .landing-footer-link:hover { color: var(--gold); }
