@@ -257,6 +257,12 @@ function projectGuildSettings(row, guild) {
         : [],
       allowedUserIds: Array.isArray(linkPolicyStored.allowedUserIds)
         ? linkPolicyStored.allowedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
+        : [],
+      allowedLinks: Array.isArray(linkPolicyStored.allowedLinks)
+        ? linkPolicyStored.allowedLinks
+            .filter((entry) => typeof entry === 'string' && entry.trim().length > 0 && entry.trim().length <= 200)
+            .map((entry) => entry.trim())
+            .slice(0, 100)
         : []
     };
   }

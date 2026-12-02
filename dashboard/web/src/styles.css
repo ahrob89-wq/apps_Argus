@@ -3387,6 +3387,164 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
   overflow-wrap: anywhere;
 }
 
+.link-policy-whitelist {
+  display: grid;
+  gap: 10px;
+}
+.link-policy-whitelist-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.link-policy-whitelist-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+}
+.link-policy-whitelist-input-row input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.link-policy-add-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--on-accent);
+  background: var(--gold);
+  border: 1px solid var(--gold);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter .16s ease, opacity .16s ease;
+}
+.link-policy-add-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.link-policy-add-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.link-policy-quick-adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.link-policy-quick-label {
+  color: var(--soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-inline-end: 2px;
+}
+.link-policy-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 9px;
+  color: var(--soft);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color .16s ease, color .16s ease, background .16s ease;
+}
+.link-policy-quick-chip:hover:not(:disabled) {
+  color: var(--text);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--border));
+  background: var(--gold-soft);
+}
+.link-policy-quick-chip:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.link-policy-whitelist-list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.link-policy-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.link-policy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 8px 3px 10px;
+  color: var(--text);
+  background: var(--gold-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border));
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.link-policy-chip svg {
+  flex: 0 0 auto;
+  color: var(--gold);
+}
+.link-policy-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-policy-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  padding: 0;
+  color: var(--soft);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color .14s ease, background .14s ease;
+}
+.link-policy-chip-remove:hover:not(:disabled) {
+  color: var(--rose-hi);
+  background: color-mix(in srgb, var(--rose) 18%, transparent);
+}
+.link-policy-whitelist-empty {
+  margin: 0;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.link-policy-whitelist-count {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 @media (max-width: 920px) {
   .settings-workspace { grid-template-columns: minmax(0, 1fr); }
   .settings-tabs-nav { position: static; padding: 12px; }
@@ -3403,6 +3561,8 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
   .backup-toolbar-actions label { margin-inline-end: auto; }
   .setting-action-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setting-action-form button { grid-column: 1 / -1; }
+  .link-policy-whitelist-input-row { flex-direction: column; }
+  .link-policy-role-grid { grid-template-columns: minmax(0, 1fr); }
   .restore-confirm-form { grid-template-columns: minmax(0, 1fr) 1fr; }
   .restore-confirm-form .setting-control { grid-column: 1 / -1; }
   .settings-page-heading { display: grid; }

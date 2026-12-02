@@ -61,6 +61,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   }));
   app.decorate('botHeartbeat', createBotHeartbeatTracker(config.dashboardBotHeartbeat));
   app.decorate('botControlDelivery', createBotControlDeliveryTracker(config.dashboardBotHeartbeat));
+  app.decorate('dashboardActionBridgeUrl', config.dashboardActionBridge.url);
 
   app.register(helmet, {
     contentSecurityPolicy: false,
@@ -96,7 +97,22 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       return reply.code(401).send({ error: { code: 'BOT_HEARTBEAT_UNAUTHORIZED', message: 'The bot heartbeat could not be authenticated.' } });
     }
     if (request.body !== undefined) {
-      return reply.code(400).send({ error: { code: 'BOT_HEARTBEAT_INVALID_REQUEST', message: 'The bot heartbeat request must not include a body.' } });
+      if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) {
+        return reply.code(400).send({ error: { code: 'BOT_HEARTBEAT_INVALID_REQUEST', message: 'The bot heartbeat request body is invalid.' } });
+      }
+      const publicBridgeUrl = request.body.actionBridgeUrl;
+      if (typeof publicBridgeUrl === 'string') {
+        try {
+          const parsed = new URL(publicBridgeUrl);
+          if (parsed.protocol !== 'https:' || parsed.search || parsed.hash ||
+              parsed.pathname !== '/v1/tracking/actions') {
+            throw new Error('Invalid public action bridge URL');
+          }
+          app.dashboardActionBridgeUrl = parsed.toString();
+        } catch {
+          return reply.code(400).send({ error: { code: 'BOT_HEARTBEAT_INVALID_BRIDGE_URL', message: 'The public action bridge URL is invalid.' } });
+        }
+      }
     }
 
     const receivedAt = app.botHeartbeat.record();
@@ -252,7 +268,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       if (!authorized) {
         return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot run a security audit for this server.' } });
       }
-      const bridgeResponse = await fetch(config.dashboardActionBridge.url, {
+      const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${config.dashboardActionBridge.secret}`,
@@ -373,7 +389,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       const authorized = await authService.authorizeGuildAction(sessionId, guildId, action);
       if (!authorized) return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot perform this action in this server.' } });
 
-      const bridgeResponse = await fetch(config.dashboardActionBridge.url, {
+      const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${config.dashboardActionBridge.secret}`,
@@ -454,7 +470,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       const authorized = await authService.authorizeGuildAction(sessionId, guildId, action);
       if (!authorized) return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot perform this action in this server.' } });
 
-      const bridgeResponse = await fetch(config.dashboardActionBridge.url, {
+      const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${config.dashboardActionBridge.secret}`,
@@ -550,7 +566,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       if (!authorized) {
         return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'Manage Server permission is required to view this member list.' } });
       }
-      const bridgeResponse = await fetch(config.dashboardActionBridge.url, {
+      const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${config.dashboardActionBridge.secret}`,
