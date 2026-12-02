@@ -315,7 +315,13 @@ function projectSecurityAudit(rawAudit) {
         detailAr: typeof item.detailAr === 'string' ? item.detailAr : '',
         remediationEn: typeof item.remediationEn === 'string' ? item.remediationEn : '',
         remediationAr: typeof item.remediationAr === 'string' ? item.remediationAr : ''
-      }))
+      })),
+    aiSummary: isRecord(rawAudit.aiSummary)
+      ? {
+          summaryAr: typeof rawAudit.aiSummary.summaryAr === 'string' ? rawAudit.aiSummary.summaryAr.slice(0, 600) : '',
+          summaryEn: typeof rawAudit.aiSummary.summaryEn === 'string' ? rawAudit.aiSummary.summaryEn.slice(0, 600) : ''
+        }
+      : null
   };
 }
 

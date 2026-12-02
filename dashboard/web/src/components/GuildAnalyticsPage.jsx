@@ -479,6 +479,20 @@ function ServerVulnerabilityScanner({ audit, onRunAudit, busy, language, copy, t
             </span>
           </div>
 
+          {(audit.aiSummary?.summaryAr || audit.aiSummary?.summaryEn) && (
+            <div className="scanner-ai-advisor">
+              <div className="scanner-ai-advisor-head">
+                <Sparkles size={14} aria-hidden="true" />
+                <strong>{language === 'ar' ? 'مستشار أرغوس الذكي' : 'Argus AI Advisor'}</strong>
+              </div>
+              <p>
+                {language === 'ar'
+                  ? (audit.aiSummary.summaryAr || audit.aiSummary.summaryEn)
+                  : (audit.aiSummary.summaryEn || audit.aiSummary.summaryAr)}
+              </p>
+            </div>
+          )}
+
           <div className="scanner-issues-section">
             <div className="scanner-issues-header">
               <span>{copy.auditNeedsImprovement}</span>

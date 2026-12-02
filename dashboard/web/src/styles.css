@@ -1594,6 +1594,28 @@ html[dir="rtl"] .pulse-meter-track > b { transform-origin: right center; }
   font-size: 10.5px;
   font-weight: 600;
 }
+.scanner-ai-advisor {
+  display: grid;
+  gap: 6px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border));
+  background: linear-gradient(155deg, var(--gold-soft), var(--surface) 78%);
+}
+.scanner-ai-advisor-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.scanner-ai-advisor p {
+  margin: 0;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
 
 .scanner-metric-pill {
   display: inline-flex;
