@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import { Archive, Ban, BellRing, Check, CircleAlert, Eye, FolderTree, Globe, HardDrive, Hash, Link2, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shield, ShieldAlert, Siren, Trash2, Users, X } from 'lucide-react';
+import { Archive, Ban, BellRing, Check, CheckCircle2, CircleAlert, Eye, FolderTree, Globe, HardDrive, Hash, Link2, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings, Shield, ShieldAlert, ShieldCheck, Siren, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -74,6 +74,86 @@ function normalizeAllowedLinkEntry(rawEntry) {
 
   const cleanPath = (parsed.pathname || '/').replace(/\/+$/, '');
   return !cleanPath || cleanPath === '/' ? hostname : `${hostname}${cleanPath}`;
+}
+
+function findMatchingLinkRule(rawCandidate, rules = []) {
+  if (!Array.isArray(rules) || !rules.length || typeof rawCandidate !== 'string') return null;
+  const cleaned = rawCandidate.replace(ZERO_WIDTH_REGEX, '').trim().replace(/[.,!?;:)\]}،؛؟]+$/, '');
+  if (!cleaned) return null;
+  let parsed;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`);
+  } catch {
+    return null;
+  }
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) return null;
+  const candHost = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  if (!candHost || !candHost.includes('.')) return null;
+  const rawCandPath = (parsed.pathname || '/').replace(/\/+$/, '').toLowerCase();
+  const candPath = rawCandPath === '/' ? '' : rawCandPath;
+
+  for (const rawRule of rules) {
+    const normalizedRule = normalizeAllowedLinkEntry(rawRule);
+    if (!normalizedRule) continue;
+    const slashIndex = normalizedRule.indexOf('/');
+    const ruleHost = slashIndex === -1 ? normalizedRule : normalizedRule.slice(0, slashIndex);
+    const rulePath = slashIndex === -1 ? '' : normalizedRule.slice(slashIndex).toLowerCase();
+    const hostMatches = candHost === ruleHost || candHost.endsWith(`.${ruleHost}`);
+    if (!hostMatches) continue;
+    if (!rulePath || candPath === rulePath || candPath.startsWith(`${rulePath}/`)) {
+      return normalizedRule;
+    }
+  }
+  return null;
+}
+
+function evaluateClientLinkPreview(rawText, policy) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return { status: 'empty', matchedWhitelist: null, matchedBlacklist: null };
+
+  const pattern = /(?:https?:\/\/|www\.)[^\s<>"'`]+|(?:\b(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}(?:\/[^\s<>"'`]*)?\b)/gi;
+  const matches = trimmed.replace(ZERO_WIDTH_REGEX, '').match(pattern) || [];
+  if (!matches.length) return { status: 'invalid', matchedWhitelist: null, matchedBlacklist: null };
+
+  const allowedLinks = Array.isArray(policy?.allowedLinks) ? policy.allowedLinks : [];
+  const blockedLinks = Array.isArray(policy?.blockedLinks) ? policy.blockedLinks : [];
+  const strictEnabled = Boolean(policy?.enabled);
+
+  let firstWhitelistMatch = null;
+  let firstOverriddenBlacklistMatch = null;
+  const nonWhitelisted = [];
+
+  for (const token of matches) {
+    const wlMatch = findMatchingLinkRule(token, allowedLinks);
+    const blMatch = findMatchingLinkRule(token, blockedLinks);
+    if (wlMatch) {
+      if (!firstWhitelistMatch) firstWhitelistMatch = wlMatch;
+      if (blMatch && !firstOverriddenBlacklistMatch) firstOverriddenBlacklistMatch = blMatch;
+    } else {
+      nonWhitelisted.push(token);
+    }
+  }
+
+  if (nonWhitelisted.length === 0) {
+    return {
+      status: 'allowed_whitelist',
+      matchedWhitelist: firstWhitelistMatch,
+      matchedBlacklist: firstOverriddenBlacklistMatch
+    };
+  }
+
+  for (const token of nonWhitelisted) {
+    const blMatch = findMatchingLinkRule(token, blockedLinks);
+    if (blMatch) {
+      return { status: 'blocked_blacklist', matchedWhitelist: null, matchedBlacklist: blMatch };
+    }
+  }
+
+  if (strictEnabled) {
+    return { status: 'blocked_all', matchedWhitelist: null, matchedBlacklist: null };
+  }
+
+  return { status: 'allowed_normal', matchedWhitelist: null, matchedBlacklist: null };
 }
 const ANTINUKE_CATEGORIES = Object.keys(ANTINUKE_THRESHOLD_DEFAULTS);
 
@@ -791,10 +871,12 @@ function LinkRuleListEditor({
   canManageSettings, busy, resetSignal, onChange, t
 }) {
   const [input, setInput] = useState('');
+  const [filterQuery, setFilterQuery] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     setInput('');
+    setFilterQuery('');
     setError('');
   }, [resetSignal]);
 
@@ -845,6 +927,10 @@ function LinkRuleListEditor({
   const availablePresets = presets.filter(
     (preset) => !items.some((entry) => entry.toLowerCase() === preset)
   );
+  const query = filterQuery.trim().toLowerCase();
+  const visibleItems = query
+    ? items.filter((entry) => entry.toLowerCase().includes(query))
+    : items;
   const isBlacklist = variant === 'blacklist';
   const ChipIcon = isBlacklist ? Ban : Globe;
 
@@ -897,10 +983,22 @@ function LinkRuleListEditor({
           ))}
         </div>
       )}
-      <div className="link-policy-whitelist-list-wrap">
-        {items.length > 0 ? (
+      <div className={`link-policy-whitelist-list-wrap${items.length === 0 ? ' is-empty' : ''}`}>
+        {items.length >= 5 && (
+          <div className="link-policy-filter-row">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              value={filterQuery}
+              placeholder={t.linkPolicySearchLinksPlaceholder}
+              aria-label={t.linkPolicySearchLinksPlaceholder}
+              onChange={(event) => setFilterQuery(event.target.value)}
+            />
+          </div>
+        )}
+        {visibleItems.length > 0 ? (
           <div className="link-policy-chip-list">
-            {items.map((entry) => (
+            {visibleItems.map((entry) => (
               <span key={entry} className={`link-policy-chip${isBlacklist ? ' is-blacklist' : ''}`}>
                 <ChipIcon size={13} aria-hidden="true" />
                 <span className="link-policy-chip-text" dir="ltr">{entry}</span>
@@ -919,11 +1017,221 @@ function LinkRuleListEditor({
             ))}
           </div>
         ) : (
-          <p className="link-policy-whitelist-empty">{emptyLabel}</p>
+          <p className="link-policy-whitelist-empty">{items.length > 0 ? t.linkPolicyNoMatchingLinks : emptyLabel}</p>
         )}
         <span className="link-policy-whitelist-count">{t.linkPolicyAllowedLinksCount(items.length)}</span>
       </div>
     </div>
+  );
+}
+
+function AllowedUsersEditor({ userIds, canManageSettings, busy, resetSignal, onChange, t }) {
+  const [input, setInput] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setInput('');
+    setError('');
+  }, [resetSignal]);
+
+  const addUserIds = (rawText) => {
+    const tokens = String(rawText || '')
+      .split(/[\s,\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!tokens.length) return;
+
+    if (tokens.some((id) => !/^\d{17,20}$/.test(id))) {
+      setError(t.linkPolicyInvalidUserIds);
+      return;
+    }
+
+    const next = [...new Set([...userIds, ...tokens])].slice(0, 100);
+    onChange(next);
+    setError('');
+    setInput('');
+  };
+
+  return (
+    <div className="link-policy-whitelist">
+      <div className="link-policy-whitelist-input-row">
+        <input
+          type="text"
+          dir="ltr"
+          value={input}
+          disabled={!canManageSettings || busy || userIds.length >= 100}
+          placeholder={t.linkPolicyAddUserPlaceholder}
+          aria-label={t.linkPolicyUserExceptions}
+          onChange={(event) => {
+            setInput(event.target.value);
+            if (error) setError('');
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              addUserIds(input);
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="link-policy-add-button"
+          disabled={!canManageSettings || busy || !input.trim() || userIds.length >= 100}
+          onClick={() => addUserIds(input)}
+        >
+          <Plus size={15} aria-hidden="true" />
+          <span>{t.linkPolicyAddUserBtn}</span>
+        </button>
+      </div>
+      {!!error && <p className="settings-validation" role="alert">{error}</p>}
+      <div className={`link-policy-whitelist-list-wrap${userIds.length === 0 ? ' is-empty' : ''}`}>
+        {userIds.length > 0 ? (
+          <div className="link-policy-chip-list">
+            {userIds.map((id) => (
+              <span key={id} className="link-policy-chip">
+                <Users size={13} aria-hidden="true" />
+                <span className="link-policy-chip-text" dir="ltr">{id}</span>
+                {canManageSettings && (
+                  <button
+                    type="button"
+                    className="link-policy-chip-remove"
+                    disabled={busy}
+                    aria-label={`${t.linkPolicyRemoveUser}: ${id}`}
+                    onClick={() => onChange(userIds.filter((item) => item !== id))}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="link-policy-whitelist-empty">{t.linkPolicyNoAllowedUsers}</p>
+        )}
+        <span className="link-policy-whitelist-count">{t.linkPolicyUsersCount(userIds.length)}</span>
+      </div>
+    </div>
+  );
+}
+
+function LinkTesterPanel({ draft, t }) {
+  const [testUrl, setTestUrl] = useState('');
+  const allowedLinks = Array.isArray(draft.allowedLinks) ? draft.allowedLinks : [];
+  const blockedLinks = Array.isArray(draft.blockedLinks) ? draft.blockedLinks : [];
+  const preview = evaluateClientLinkPreview(testUrl, draft);
+
+  const quickExamples = [
+    ...(allowedLinks[0] ? [`https://${allowedLinks[0]}/example`] : ['https://github.com/myrepo']),
+    ...(blockedLinks[0] ? [`https://${blockedLinks[0]}/invite`] : ['https://discord.gg/test']),
+    'https://youtube.com/watch?v=1'
+  ].filter((val, idx, arr) => arr.indexOf(val) === idx).slice(0, 3);
+
+  const modeLabel = draft.enabled
+    ? t.linkSecurityModeStrict
+    : blockedLinks.length > 0
+      ? t.linkSecurityModeBlacklistOnly
+      : t.linkSecurityModeOpen;
+
+  let resultTone = 'is-neutral';
+  let ResultIcon = Search;
+  let resultTitle = t.linkTesterEmpty;
+  let resultDetail = '';
+
+  if (preview.status === 'invalid') {
+    resultTone = 'is-neutral';
+    ResultIcon = CircleAlert;
+    resultTitle = t.linkTesterInvalid;
+  } else if (preview.status === 'allowed_whitelist') {
+    resultTone = 'is-allow';
+    ResultIcon = CheckCircle2;
+    resultTitle = t.linkTesterAllowedWhitelist;
+    resultDetail = preview.matchedBlacklist
+      ? t.linkTesterAllowedWhitelistOverrode(preview.matchedWhitelist, preview.matchedBlacklist)
+      : t.linkTesterAllowedWhitelistDetail(preview.matchedWhitelist);
+  } else if (preview.status === 'blocked_blacklist') {
+    resultTone = 'is-block';
+    ResultIcon = Ban;
+    resultTitle = t.linkTesterBlockedBlacklist;
+    resultDetail = t.linkTesterBlockedBlacklistDetail(preview.matchedBlacklist);
+  } else if (preview.status === 'blocked_all') {
+    resultTone = 'is-block';
+    ResultIcon = ShieldAlert;
+    resultTitle = t.linkTesterBlockedAllLinks;
+    resultDetail = t.linkTesterBlockedAllLinksDetail;
+  } else if (preview.status === 'allowed_normal') {
+    resultTone = 'is-allow';
+    ResultIcon = CheckCircle2;
+    resultTitle = t.linkTesterAllowedNormal;
+    resultDetail = t.linkTesterAllowedNormalDetail;
+  }
+
+  return (
+    <aside className="link-security-side">
+      <section className="link-tester-card panel">
+        <header className="link-tester-header">
+          <span className="settings-panel-icon"><ShieldCheck size={17} aria-hidden="true" /></span>
+          <div>
+            <h3>{t.linkTesterTitle}</h3>
+            <p>{t.linkTesterDesc}</p>
+          </div>
+        </header>
+        <div className="link-tester-input-wrap">
+          <input
+            type="text"
+            dir="ltr"
+            value={testUrl}
+            placeholder={t.linkTesterPlaceholder}
+            aria-label={t.linkTesterTitle}
+            onChange={(event) => setTestUrl(event.target.value)}
+          />
+          {testUrl && (
+            <button type="button" className="link-tester-clear" aria-label={t.linkTesterClear} onClick={() => setTestUrl('')}>
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="link-tester-samples">
+          {quickExamples.map((sample) => (
+            <button key={sample} type="button" className="link-tester-sample-btn" dir="ltr" onClick={() => setTestUrl(sample)}>
+              {sample.replace(/^https?:\/\//, '')}
+            </button>
+          ))}
+        </div>
+        <div className={`link-tester-result ${resultTone}`} role="status">
+          <ResultIcon size={17} aria-hidden="true" />
+          <div>
+            <strong>{resultTitle}</strong>
+            {resultDetail && <p>{resultDetail}</p>}
+          </div>
+        </div>
+      </section>
+
+      <section className="link-summary-side-card panel">
+        <h3>{t.linkTesterSummaryTitle}</h3>
+        <ul className="link-summary-checklist">
+          <li>
+            <span className={`link-summary-dot ${draft.enabled || blockedLinks.length > 0 ? 'is-on' : 'is-off'}`} />
+            <span>{t.linkSecuritySummaryMode}: <strong>{modeLabel}</strong></span>
+          </li>
+          <li>
+            <span className={`link-summary-dot ${allowedLinks.length > 0 ? 'is-allow' : 'is-off'}`} />
+            <span>{t.linkSecuritySummaryWhitelist}: <strong>{allowedLinks.length}</strong></span>
+          </li>
+          <li>
+            <span className={`link-summary-dot ${blockedLinks.length > 0 ? 'is-block' : 'is-off'}`} />
+            <span>{t.linkSecuritySummaryBlacklist}: <strong>{blockedLinks.length}</strong></span>
+          </li>
+          <li>
+            <span className="link-summary-dot is-neutral" />
+            <span>{t.linkSecuritySummaryExceptions}: <strong>{t.linkSecuritySummaryExceptionsCounts(draft.allowedRoleIds.length, draft.allowedUserIds.length)}</strong></span>
+          </li>
+        </ul>
+        <p className="link-summary-footnote">
+          <Shield size={14} aria-hidden="true" />
+          <span>{t.linkTesterSummaryAdmins}</span>
+        </p>
+      </section>
+    </aside>
   );
 }
 
@@ -933,6 +1241,8 @@ function LinkPolicyContent({
   const initial = createSettingsDraft(data?.settings).linkPolicy;
   const [draft, setDraft] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
+  const [activeTab, setActiveTab] = useState('mode');
+  const [roleSearch, setRoleSearch] = useState('');
   const [resetSignal, setResetSignal] = useState(0);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const invalidUserIds = [...draft.allowedUserIds].filter((id) => !/^\d{17,20}$/.test(String(id).trim()));
@@ -943,6 +1253,7 @@ function LinkPolicyContent({
     const next = createSettingsDraft(data?.settings).linkPolicy;
     setDraft(next);
     setBaseline(next);
+    setRoleSearch('');
     setResetSignal((count) => count + 1);
   }, [data]);
 
@@ -955,8 +1266,27 @@ function LinkPolicyContent({
     });
   };
 
+  const filteredRoles = roleSearch.trim()
+    ? roleOptions.filter((role) => role.name.toLowerCase().includes(roleSearch.trim().toLowerCase()))
+    : roleOptions;
+
+  const activeModeLabel = draft.enabled
+    ? t.linkSecurityModeStrict
+    : blockedLinks.length > 0
+      ? t.linkSecurityModeBlacklistOnly
+      : t.linkSecurityModeOpen;
+
+  const exceptionsCount = draft.allowedRoleIds.length + draft.allowedUserIds.length;
+
+  const tabs = [
+    { id: 'mode', label: t.linkSecurityTabMode, Icon: SlidersHorizontal, dot: draft.enabled ? 'is-strict' : blockedLinks.length > 0 ? 'is-block' : 'is-off', count: null },
+    { id: 'whitelist', label: t.linkSecurityTabWhitelist, Icon: Globe, dot: allowedLinks.length > 0 ? 'is-allow' : 'is-off', count: allowedLinks.length },
+    { id: 'blacklist', label: t.linkSecurityTabBlacklist, Icon: Ban, dot: blockedLinks.length > 0 ? 'is-block' : 'is-off', count: blockedLinks.length },
+    { id: 'exceptions', label: t.linkSecurityTabExceptions, Icon: Users, dot: exceptionsCount > 0 ? 'is-allow' : 'is-off', count: exceptionsCount }
+  ];
+
   return (
-    <form className="settings-form" onSubmit={(event) => {
+    <form className="settings-form link-security-shell" onSubmit={(event) => {
       event.preventDefault();
       if (invalidUserIds.length) return;
       onSaveSettings({
@@ -969,105 +1299,257 @@ function LinkPolicyContent({
         }
       });
     }}>
-      <section className="settings-panel-card panel">
-        <header className="settings-panel-header">
-          <div className="settings-panel-title-wrap">
-            <span className="settings-panel-icon"><Link2 size={18} aria-hidden="true" /></span>
-            <div><h2>{t.linkPolicyModule}</h2><p>{t.linkPolicyDescription}</p></div>
-          </div>
-          <span className={`settings-module-pill ${draft.enabled ? 'is-on' : 'is-off'}`}>
-            <span className="settings-status-dot" aria-hidden="true" />{draft.enabled ? t.enabled : t.disabled}
+      <section className="link-security-summary-strip" aria-label={t.linkSecurityTabsLabel}>
+        <button type="button" className={`link-summary-tile panel${activeTab === 'mode' ? ' is-selected' : ''}`} onClick={() => setActiveTab('mode')}>
+          <span className="link-summary-tile-top">
+            <span className="link-summary-tile-label">{t.linkSecuritySummaryMode}</span>
+            <SlidersHorizontal size={15} aria-hidden="true" />
           </span>
-        </header>
-        <div className="settings-panel-body">
-          <SettingToggle variant="hero" label={t.linkPolicyEnabled} description={t.linkPolicyEnabledDesc} help={t.linkPolicyEnabledHelp} t={t}
-            checked={draft.enabled} disabled={!canManageSettings || busy}
-            onChange={(value) => setDraft((current) => ({ ...current, enabled: value }))} />
-          <div className={`settings-subfields${!draft.enabled && !blockedLinks.length ? ' is-dimmed' : ''}`}>
-            <SettingField label={t.linkPolicyAllowedLinks} description={t.linkPolicyAllowedLinksDesc} help={t.linkPolicyAllowedLinksHelp} t={t}>
-              <LinkRuleListEditor
-                variant="whitelist"
-                items={allowedLinks}
-                presets={LINK_POLICY_QUICK_PRESETS}
-                label={t.linkPolicyAllowedLinks}
-                placeholder={t.linkPolicyAllowedLinksPlaceholder}
-                addLabel={t.linkPolicyAllowedLinksAdd}
-                emptyLabel={t.linkPolicyAllowedLinksEmpty}
-                canManageSettings={canManageSettings}
-                busy={busy}
-                resetSignal={resetSignal}
-                t={t}
-                onChange={(nextLinks) => setDraft((current) => ({ ...current, allowedLinks: nextLinks }))}
-              />
-            </SettingField>
-            <SettingField label={t.linkPolicyRoleExceptions} description={t.linkPolicyRoleExceptionsHelp} help={t.linkPolicyRoleExceptionsHelp} t={t}>
-              <div className="link-policy-role-grid">
-                {roleOptions.map((role) => {
-                  const checked = draft.allowedRoleIds.includes(role.id);
-                  return (
-                    <label key={role.id} className={`link-policy-role-option${checked ? ' is-checked' : ''}`}>
-                      <input type="checkbox" checked={checked} disabled={!canManageSettings || busy}
-                        onChange={(event) => updateAllowedRoles(role.id, event.target.checked)} />
-                      <span>{role.name}</span>
-                    </label>
-                  );
-                })}
-                {!roleOptions.length && <small>{channelsState === 'error' ? t.channelOptionsError : t.linkPolicyNoRoles}</small>}
-                {channelsState === 'error' && <button type="button" className="settings-inline-action" onClick={onReloadChannels} disabled={busy}>{t.reloadChannels}</button>}
+          <strong className="link-summary-tile-value">{activeModeLabel}</strong>
+          <small>{draft.enabled ? t.linkPolicyModeStrictBadge : t.linkPolicyModeSelectiveBadge}</small>
+        </button>
+        <button type="button" className={`link-summary-tile panel${activeTab === 'whitelist' ? ' is-selected' : ''}`} onClick={() => setActiveTab('whitelist')}>
+          <span className="link-summary-tile-top">
+            <span className="link-summary-tile-label">{t.linkSecuritySummaryWhitelist}</span>
+            <Globe size={15} aria-hidden="true" />
+          </span>
+          <strong className="link-summary-tile-value">{allowedLinks.length}</strong>
+          <small>{t.linkSecuritySummaryWhitelistSub}</small>
+        </button>
+        <button type="button" className={`link-summary-tile panel${activeTab === 'blacklist' ? ' is-selected' : ''}`} onClick={() => setActiveTab('blacklist')}>
+          <span className="link-summary-tile-top">
+            <span className="link-summary-tile-label">{t.linkSecuritySummaryBlacklist}</span>
+            <Ban size={15} aria-hidden="true" />
+          </span>
+          <strong className="link-summary-tile-value">{blockedLinks.length}</strong>
+          <small>{t.linkSecuritySummaryBlacklistSub}</small>
+        </button>
+        <button type="button" className={`link-summary-tile panel${activeTab === 'exceptions' ? ' is-selected' : ''}`} onClick={() => setActiveTab('exceptions')}>
+          <span className="link-summary-tile-top">
+            <span className="link-summary-tile-label">{t.linkSecuritySummaryExceptions}</span>
+            <Users size={15} aria-hidden="true" />
+          </span>
+          <strong className="link-summary-tile-value">{exceptionsCount}</strong>
+          <small>{t.linkSecuritySummaryExceptionsCounts(draft.allowedRoleIds.length, draft.allowedUserIds.length)}</small>
+        </button>
+      </section>
+
+      <div className="link-security-tabs panel" role="tablist" aria-label={t.linkSecurityTabsLabel}>
+        {tabs.map(({ id, label, Icon, dot, count }) => {
+          const isActive = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`link-security-tab-btn${isActive ? ' is-active' : ''}`}
+              onClick={() => setActiveTab(id)}
+            >
+              <span className={`link-tab-dot ${dot}`} aria-hidden="true" />
+              <Icon size={15} aria-hidden="true" />
+              <span>{label}</span>
+              {count !== null && <span className="link-tab-count">{count}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="link-security-workspace">
+        <div className="link-security-main">
+          {activeTab === 'mode' && (
+            <section className="settings-panel-card panel" role="tabpanel">
+              <header className="settings-panel-header">
+                <div className="settings-panel-title-wrap">
+                  <span className="settings-panel-icon"><Link2 size={18} aria-hidden="true" /></span>
+                  <div>
+                    <h2>{t.linkPolicyModeTitle}</h2>
+                    <p>{t.linkPolicyModeDesc}</p>
+                  </div>
+                </div>
+                <span className={`settings-module-pill ${draft.enabled ? 'is-on' : 'is-off'}`}>
+                  <span className="settings-status-dot" aria-hidden="true" />{activeModeLabel}
+                </span>
+              </header>
+              <div className="settings-panel-body">
+                <div className="link-mode-cards">
+                  <button
+                    type="button"
+                    disabled={!canManageSettings || busy}
+                    className={`link-mode-card${!draft.enabled ? ' is-selected' : ''}`}
+                    onClick={() => setDraft((current) => ({ ...current, enabled: false }))}
+                  >
+                    <div className="link-mode-card-head">
+                      <span className="link-mode-card-icon"><Shield size={18} aria-hidden="true" /></span>
+                      <span className="link-mode-card-badge">{t.linkPolicyModeSelectiveBadge}</span>
+                    </div>
+                    <strong>{t.linkPolicyModeSelectiveTitle}</strong>
+                    <p>{t.linkPolicyModeSelectiveDesc}</p>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canManageSettings || busy}
+                    className={`link-mode-card is-strict${draft.enabled ? ' is-selected' : ''}`}
+                    onClick={() => setDraft((current) => ({ ...current, enabled: true }))}
+                  >
+                    <div className="link-mode-card-head">
+                      <span className="link-mode-card-icon"><Lock size={18} aria-hidden="true" /></span>
+                      <span className="link-mode-card-badge">{t.linkPolicyModeStrictBadge}</span>
+                    </div>
+                    <strong>{t.linkPolicyModeStrictTitle}</strong>
+                    <p>{t.linkPolicyModeStrictDesc}</p>
+                  </button>
+                </div>
+                <SettingToggle variant="hero" label={t.linkPolicyEnabled} description={t.linkPolicyEnabledDesc} help={t.linkPolicyEnabledHelp} t={t}
+                  checked={draft.enabled} disabled={!canManageSettings || busy}
+                  onChange={(value) => setDraft((current) => ({ ...current, enabled: value }))} />
               </div>
-            </SettingField>
-            <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
-              <textarea
-                value={draft.allowedUserIds.join('\n')}
-                rows={4}
-                disabled={!canManageSettings || busy}
-                placeholder={t.linkPolicyUserPlaceholder}
-                onChange={(event) => {
-                  const ids = [...new Set(event.target.value.split(/[\s,\n]+/).map((id) => id.trim()).filter(Boolean).slice(0, 100))];
-                  setDraft((current) => ({ ...current, allowedUserIds: ids }));
-                }}
-              />
-            </SettingField>
-            {!!invalidUserIds.length && <p className="settings-validation" role="alert">{t.linkPolicyInvalidUserIds}</p>}
-            <p className="settings-owner-note panel"><Shield size={16} aria-hidden="true" /><span>{t.linkPolicyAutoExceptions}</span></p>
-          </div>
+            </section>
+          )}
+
+          {activeTab === 'whitelist' && (
+            <section className="settings-panel-card panel" role="tabpanel">
+              <header className="settings-panel-header">
+                <div className="settings-panel-title-wrap">
+                  <span className="settings-panel-icon"><Globe size={18} aria-hidden="true" /></span>
+                  <div><h2>{t.linkPolicyAllowedLinks}</h2><p>{t.linkPolicyAllowedLinksDesc}</p></div>
+                </div>
+                <span className={`settings-module-pill ${allowedLinks.length > 0 ? 'is-on' : 'is-off'}`}>
+                  <span className="settings-status-dot" aria-hidden="true" />{t.linkPolicyAllowedLinksCount(allowedLinks.length)}
+                </span>
+              </header>
+              <div className="settings-panel-body">
+                <SettingField label={t.linkPolicyAllowedLinks} help={t.linkPolicyAllowedLinksHelp} t={t}>
+                  <LinkRuleListEditor
+                    variant="whitelist"
+                    items={allowedLinks}
+                    presets={LINK_POLICY_QUICK_PRESETS}
+                    label={t.linkPolicyAllowedLinks}
+                    placeholder={t.linkPolicyAllowedLinksPlaceholder}
+                    addLabel={t.linkPolicyAllowedLinksAdd}
+                    emptyLabel={t.linkPolicyAllowedLinksEmpty}
+                    canManageSettings={canManageSettings}
+                    busy={busy}
+                    resetSignal={resetSignal}
+                    t={t}
+                    onChange={(nextLinks) => setDraft((current) => ({ ...current, allowedLinks: nextLinks }))}
+                  />
+                </SettingField>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'blacklist' && (
+            <section className="settings-panel-card panel" role="tabpanel">
+              <header className="settings-panel-header">
+                <div className="settings-panel-title-wrap">
+                  <span className="settings-panel-icon is-danger"><Ban size={18} aria-hidden="true" /></span>
+                  <div><h2>{t.linkPolicyBlacklistModule}</h2><p>{t.linkPolicyBlacklistDescription}</p></div>
+                </div>
+                <span className={`settings-module-pill ${blockedLinks.length > 0 ? 'is-on' : 'is-off'}`}>
+                  <span className="settings-status-dot" aria-hidden="true" />{blockedLinks.length > 0 ? t.linkPolicyBlockedLinksActive(blockedLinks.length) : t.linkPolicyBlockedLinksInactive}
+                </span>
+              </header>
+              <div className="settings-panel-body">
+                <SettingField label={t.linkPolicyBlockedLinks} description={t.linkPolicyBlockedLinksDesc} help={t.linkPolicyBlockedLinksHelp} t={t}>
+                  <LinkRuleListEditor
+                    variant="blacklist"
+                    items={blockedLinks}
+                    presets={LINK_POLICY_BLACKLIST_PRESETS}
+                    label={t.linkPolicyBlockedLinks}
+                    placeholder={t.linkPolicyBlockedLinksPlaceholder}
+                    addLabel={t.linkPolicyBlockedLinksAdd}
+                    emptyLabel={t.linkPolicyBlockedLinksEmpty}
+                    canManageSettings={canManageSettings}
+                    busy={busy}
+                    resetSignal={resetSignal}
+                    t={t}
+                    onChange={(nextLinks) => setDraft((current) => ({ ...current, blockedLinks: nextLinks }))}
+                  />
+                </SettingField>
+                <p className="settings-owner-note panel"><ShieldAlert size={16} aria-hidden="true" /><span>{t.linkPolicyBlockedLinksNote}</span></p>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'exceptions' && (
+            <section className="settings-panel-card panel" role="tabpanel">
+              <header className="settings-panel-header">
+                <div className="settings-panel-title-wrap">
+                  <span className="settings-panel-icon"><Users size={18} aria-hidden="true" /></span>
+                  <div><h2>{t.linkSecurityTabExceptions}</h2><p>{t.linkPolicyRoleExceptionsHelp}</p></div>
+                </div>
+                <span className={`settings-module-pill ${exceptionsCount > 0 ? 'is-on' : 'is-off'}`}>
+                  <span className="settings-status-dot" aria-hidden="true" />{exceptionsCount}
+                </span>
+              </header>
+              <div className="settings-panel-body">
+                <SettingField label={t.linkPolicyRoleExceptions} help={t.linkPolicyRoleExceptionsHelp} t={t}>
+                  <div className="link-roles-panel">
+                    {roleOptions.length > 0 && (
+                      <div className="link-role-toolbar">
+                        <div className="link-policy-filter-row">
+                          <Search size={14} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={roleSearch}
+                            placeholder={t.linkPolicySearchRolesPlaceholder}
+                            aria-label={t.linkPolicySearchRolesPlaceholder}
+                            onChange={(event) => setRoleSearch(event.target.value)}
+                          />
+                        </div>
+                        <span className="link-role-count">{t.linkPolicyRolesSelectedCount(draft.allowedRoleIds.length)}</span>
+                        {canManageSettings && draft.allowedRoleIds.length > 0 && (
+                          <button type="button" className="settings-inline-action" disabled={busy}
+                            onClick={() => setDraft((current) => ({ ...current, allowedRoleIds: [] }))}>
+                            {t.linkPolicyClearRoles}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="link-policy-role-grid">
+                      {filteredRoles.map((role) => {
+                        const checked = draft.allowedRoleIds.includes(role.id);
+                        return (
+                          <label key={role.id} className={`link-policy-role-option${checked ? ' is-checked' : ''}`}>
+                            <input type="checkbox" checked={checked} disabled={!canManageSettings || busy}
+                              onChange={(event) => updateAllowedRoles(role.id, event.target.checked)} />
+                            <span>{role.name}</span>
+                          </label>
+                        );
+                      })}
+                      {roleOptions.length > 0 && !filteredRoles.length && <small>{t.linkPolicyNoMatchingRoles}</small>}
+                      {!roleOptions.length && <small>{channelsState === 'error' ? t.channelOptionsError : t.linkPolicyNoRoles}</small>}
+                      {channelsState === 'error' && <button type="button" className="settings-inline-action" onClick={onReloadChannels} disabled={busy}>{t.reloadChannels}</button>}
+                    </div>
+                  </div>
+                </SettingField>
+
+                <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
+                  <AllowedUsersEditor
+                    userIds={draft.allowedUserIds}
+                    canManageSettings={canManageSettings}
+                    busy={busy}
+                    resetSignal={resetSignal}
+                    t={t}
+                    onChange={(nextUsers) => setDraft((current) => ({ ...current, allowedUserIds: nextUsers }))}
+                  />
+                </SettingField>
+                {!!invalidUserIds.length && <p className="settings-validation" role="alert">{t.linkPolicyInvalidUserIds}</p>}
+                <p className="settings-owner-note panel"><Shield size={16} aria-hidden="true" /><span>{t.linkPolicyAutoExceptions}</span></p>
+              </div>
+            </section>
+          )}
         </div>
-      </section>
-      <section className="settings-panel-card panel">
-        <header className="settings-panel-header">
-          <div className="settings-panel-title-wrap">
-            <span className="settings-panel-icon is-danger"><Ban size={18} aria-hidden="true" /></span>
-            <div><h2>{t.linkPolicyBlacklistModule}</h2><p>{t.linkPolicyBlacklistDescription}</p></div>
-          </div>
-          <span className={`settings-module-pill ${blockedLinks.length > 0 ? 'is-on' : 'is-off'}`}>
-            <span className="settings-status-dot" aria-hidden="true" />{blockedLinks.length > 0 ? t.linkPolicyBlockedLinksActive(blockedLinks.length) : t.linkPolicyBlockedLinksInactive}
-          </span>
-        </header>
-        <div className="settings-panel-body">
-          <SettingField label={t.linkPolicyBlockedLinks} description={t.linkPolicyBlockedLinksDesc} help={t.linkPolicyBlockedLinksHelp} t={t}>
-            <LinkRuleListEditor
-              variant="blacklist"
-              items={blockedLinks}
-              presets={LINK_POLICY_BLACKLIST_PRESETS}
-              label={t.linkPolicyBlockedLinks}
-              placeholder={t.linkPolicyBlockedLinksPlaceholder}
-              addLabel={t.linkPolicyBlockedLinksAdd}
-              emptyLabel={t.linkPolicyBlockedLinksEmpty}
-              canManageSettings={canManageSettings}
-              busy={busy}
-              resetSignal={resetSignal}
-              t={t}
-              onChange={(nextLinks) => setDraft((current) => ({ ...current, blockedLinks: nextLinks }))}
-            />
-          </SettingField>
-          <p className="settings-owner-note panel"><ShieldAlert size={16} aria-hidden="true" /><span>{t.linkPolicyBlockedLinksNote}</span></p>
-        </div>
-      </section>
+
+        <LinkTesterPanel draft={draft} t={t} />
+      </div>
+
       {canManageSettings && dirty && (
         <div className="settings-save-bar is-floating">
           <span className="settings-dirty">{t.unsavedChanges}</span>
           <div>
-            <button type="button" className="settings-secondary-button" disabled={busy} onClick={() => { setDraft(baseline); setResetSignal((count) => count + 1); }}>{t.discardChanges}</button>
+            <button type="button" className="settings-secondary-button" disabled={busy} onClick={() => { setDraft(baseline); setRoleSearch(''); setResetSignal((count) => count + 1); }}>{t.discardChanges}</button>
             <button type="submit" className="settings-save-button" disabled={busy || invalidUserIds.length > 0}>{busy ? t.settingsSaving : t.saveSettings}</button>
           </div>
         </div>
