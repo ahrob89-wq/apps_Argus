@@ -12,7 +12,8 @@ const CHAT_COPY = {
     resetLabel: 'Reset chat',
     placeholder: 'Ask about security, link rules, backups, anti-nuke…',
     sendLabel: 'Send',
-    thinking: 'Thinking…',
+    thinking: 'Thinking',
+    thinkingSlow: 'Sorry, the reply is taking a bit longer than usual. Please keep the chat open…',
     welcome: 'Hello! I am the Argus AI Raven Assistant. Ask me anything about server protection, link whitelist/blacklist, newcomer sandbox, backups, permissions, or your server status.',
     fallback: "I'm not sure about that — try asking about Anti-Nuke, Link Security, Newcomer Sandbox, Tracking, Backups, or Slash Commands.",
     quickQuestions: [
@@ -31,7 +32,8 @@ const CHAT_COPY = {
     resetLabel: 'مسح المحادثة',
     placeholder: 'اسأل عن الحماية، أمان الروابط، النسخ، الصلاحيات…',
     sendLabel: 'إرسال',
-    thinking: 'جارٍ التفكير…',
+    thinking: 'جارٍ التفكير',
+    thinkingSlow: 'نعتذر، الرد سيتأخر قليلاً، يرجى عدم إغلاق المحادثة…',
     welcome: 'مرحباً بك! أنا مساعد الغراب أرغوس الذكي. اسألني عن حماية السيرفر، القائمة البيضاء والسوداء للروابط، عزل الجدد، النسخ الاحتياطية، الصلاحيات، أو حالة سيرفرك.',
     fallback: 'لم أفهم السؤال تماماً — يمكنك سؤالي عن مكافحة التخريب، أمان الروابط، عزل الجدد، التتبع، النسخ الاحتياطية، أو أوامر البوت.',
     quickQuestions: [
@@ -160,6 +162,7 @@ export default function ArgusChatbot() {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [slowThinking, setSlowThinking] = useState(false);
   const bodyRef = useRef(null);
 
   useEffect(() => {
@@ -173,10 +176,21 @@ export default function ArgusChatbot() {
   }, []);
 
   useEffect(() => {
+    if (!busy) {
+      setSlowThinking(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setSlowThinking(true);
+    }, 20000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+
+  useEffect(() => {
     if (open && bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
-  }, [messages, open]);
+  }, [messages, open, busy, slowThinking]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -265,9 +279,21 @@ export default function ArgusChatbot() {
             </div>
           ))}
           {busy && (
-            <div className="argus-chat-msg is-bot is-thinking" role="status">
-              <span className="argus-chat-msg-avatar"><ArgusMark size={13} /></span>
-              <p dir="auto">{copy.thinking}</p>
+            <div className="argus-chat-msg is-bot is-thinking" role="status" aria-live="polite">
+              <span className="argus-chat-msg-avatar is-pulsing"><ArgusMark size={13} /></span>
+              <div className="argus-thinking-bubble">
+                <div className="argus-thinking-row">
+                  <span className="argus-thinking-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span dir="auto">{copy.thinking}</span>
+                </div>
+                {slowThinking && (
+                  <p className="argus-thinking-slow" dir="auto">{copy.thinkingSlow}</p>
+                )}
+              </div>
             </div>
           )}
         </div>
