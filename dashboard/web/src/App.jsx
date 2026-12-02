@@ -352,9 +352,54 @@ function DashboardApp() {
   return <RoutePage route={route} language={language} auth={auth} authNotice={authNotice} authBusy={authBusy} guildAccess={isGuildRoute ? accessForRoute : null} onAccessRetry={() => setGuildAccessReload((value) => value + 1)} onSignIn={beginDiscordLogin} onSignOut={signOut} onGuilds={() => navigate('/guilds')} onLoginPage={() => navigate('/login')} onHome={() => navigate('/')} onLanguageToggle={changeLanguage} />;
 }
 
+const AMBIENT_STARS = [
+  { x: 6, y: 18, s: 2.5, d: 14, del: 0, dx: 12 },
+  { x: 14, y: 72, s: 2, d: 18, del: 2.5, dx: -10 },
+  { x: 22, y: 38, s: 3, d: 16, del: 5, dx: 14 },
+  { x: 29, y: 84, s: 2, d: 20, del: 1.2, dx: -8 },
+  { x: 35, y: 15, s: 2.5, d: 15, del: 7, dx: 10 },
+  { x: 42, y: 58, s: 2, d: 19, del: 3.8, dx: -14 },
+  { x: 48, y: 26, s: 3, d: 17, del: 9, dx: 8 },
+  { x: 54, y: 78, s: 2, d: 21, del: 4.5, dx: -12 },
+  { x: 60, y: 44, s: 2.5, d: 16, del: 6.2, dx: 15 },
+  { x: 66, y: 12, s: 2, d: 18, del: 11, dx: -9 },
+  { x: 72, y: 65, s: 3, d: 15, del: 2, dx: 11 },
+  { x: 78, y: 32, s: 2, d: 22, del: 8.4, dx: -13 },
+  { x: 84, y: 82, s: 2.5, d: 17, del: 5.5, dx: 10 },
+  { x: 90, y: 22, s: 2, d: 19, del: 12, dx: -11 },
+  { x: 95, y: 54, s: 3, d: 16, del: 3.1, dx: 9 },
+  { x: 11, y: 50, s: 2, d: 20, del: 10, dx: 12 },
+  { x: 38, y: 92, s: 2.5, d: 18, del: 6.8, dx: -10 },
+  { x: 63, y: 88, s: 2, d: 15, del: 1.8, dx: 13 },
+  { x: 81, y: 48, s: 2.5, d: 21, del: 9.5, dx: -8 },
+  { x: 26, y: 60, s: 2, d: 17, del: 13, dx: 11 }
+];
+
+function AmbientStars() {
+  return (
+    <div className="argus-ambient-stars" aria-hidden="true">
+      {AMBIENT_STARS.map((star, idx) => (
+        <span
+          key={idx}
+          style={{
+            left: `${star.x}%`,
+            top: `${star.y}%`,
+            width: `${star.s}px`,
+            height: `${star.s}px`,
+            '--star-duration': `${star.d}s`,
+            '--star-delay': `-${star.del}s`,
+            '--star-drift': `${star.dx}px`
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <>
+      <AmbientStars />
       <Suspense fallback={<PageLoading />}><DashboardApp /></Suspense>
       <RavenToast />
       <ArgusChatbot />
