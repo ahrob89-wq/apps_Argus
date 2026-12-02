@@ -100,6 +100,7 @@ const dashboardBotHeartbeatToken = process.env.DASHBOARD_BOT_HEARTBEAT_TOKEN?.tr
 if (dashboardBotHeartbeatToken && Buffer.byteLength(dashboardBotHeartbeatToken) < 32) {
   throw new Error('DASHBOARD_BOT_HEARTBEAT_TOKEN must contain at least 32 bytes.');
 }
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
 
 export const config = Object.freeze({
   supabaseUrl: parsedSupabaseUrl.origin + parsedSupabaseUrl.pathname.replace(/\/$/, ''),
@@ -129,6 +130,12 @@ export const config = Object.freeze({
     sessionEncryptionKey: oauthSessionEncryptionKey,
     sessionStorePath: process.env.DASHBOARD_SESSION_STORE_PATH?.trim() ||
       resolve(currentDirectory, '../data/dashboard-sessions.enc')
+  }),
+  gemini: Object.freeze({
+    enabled: Boolean(geminiApiKey),
+    apiKey: geminiApiKey,
+    model: process.env.GEMINI_CHAT_MODEL?.trim() || 'gemini-4-hydrogen',
+    fallbackModel: process.env.GEMINI_CHAT_FALLBACK_MODEL?.trim() || 'gemini-3.5-flash-lite'
   })
 });
 

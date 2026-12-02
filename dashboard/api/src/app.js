@@ -13,6 +13,7 @@ import { createBotControlDeliveryTracker } from './services/botControlDelivery.j
 import { createDashboardReadService, DashboardReadError } from './services/dashboardRead.js';
 import { invalidateDashboardReadCache } from './services/dashboardRead.js';
 import { supabase } from './services/supabase.js';
+import { askGeminiAssistant } from './services/geminiAssistant.js';
 
 const CONTROL_FEATURES = ['antiNuke', 'raidDefense', 'tracking', 'linkScanning', 'verification', 'backups', 'alerts'];
 const DASHBOARD_PERMISSION_KEYS = [
@@ -636,6 +637,58 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       bot: app.botHeartbeat.snapshot(),
       discordGateway: { status: 'unknown', reason: 'The dashboard API cannot observe the bot gateway directly.' }
     };
+  });
+
+  app.post('/api/v1/assistant/chat', {
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) {
+      return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '')) {
+      return reply.code(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'A JSON request body is required.' } });
+    }
+    if (!config.gemini.enabled) {
+      return reply.code(503).send({ error: { code: 'ASSISTANT_NOT_CONFIGURED', message: 'The AI assistant is not configured.' } });
+    }
+
+    const body = request.body || {};
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    const language = body.language === 'en' ? 'en' : 'ar';
+    const guildId = typeof body.guildId === 'string' && /^\d{17,20}$/.test(body.guildId) ? body.guildId : null;
+    const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
+    if (!message || message.length > 500) {
+      return reply.code(400).send({ error: { code: 'INVALID_ASSISTANT_MESSAGE', message: 'Provide a message between 1 and 500 characters.' } });
+    }
+
+    let guildContext = null;
+    if (guildId) {
+      const sessionId = authService.getSessionIdFromRequest(request);
+      if (authService.getSession(sessionId)) {
+        guildContext = await app.dashboardRead.getGuildOverview({ sessionId, guildId }).catch(() => null);
+      }
+    }
+
+    try {
+      const result = await askGeminiAssistant({
+        apiKey: config.gemini.apiKey,
+        model: config.gemini.model,
+        fallbackModel: config.gemini.fallbackModel,
+        message,
+        language,
+        history,
+        guildContext
+      });
+      return {
+        reply: result.reply,
+        model: result.modelUsed,
+        poweredBy: 'gemini'
+      };
+    } catch (error) {
+      request.log.warn({ event: 'assistant_chat_failed', code: error?.status || error?.code || 'ERROR' }, 'Gemini assistant request failed');
+      return reply.code(503).send({ error: { code: 'ASSISTANT_UNAVAILABLE', message: 'The AI assistant is temporarily unavailable.' } });
+    }
   });
 
   app.get('/health/live', async () => ({ status: 'ok' }));

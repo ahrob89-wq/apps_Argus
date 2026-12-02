@@ -1,41 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageSquare, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import ArgusMark from './ArgusMark.jsx';
+import { sendAssistantChat } from '../lib/api.js';
 
 const CHAT_COPY = {
   en: {
-    title: 'Argus Assistant',
-    subtitle: 'Quick answers about security & dashboard',
+    title: 'Argus AI Assistant',
+    subtitle: 'Powered by Gemini · Security & dashboard',
     openLabel: 'Open Argus chatbot',
     closeLabel: 'Close chatbot',
     resetLabel: 'Reset chat',
-    placeholder: 'Ask about backups, permissions, anti-nuke…',
+    placeholder: 'Ask about security, link rules, backups, anti-nuke…',
     sendLabel: 'Send',
-    welcome: 'Hello! I am the Argus Raven Assistant. Ask me anything about server protection, backups, permissions, tracking, or events.',
+    thinking: 'Thinking…',
+    welcome: 'Hello! I am the Argus AI Raven Assistant. Ask me anything about server protection, link whitelist/blacklist, backups, permissions, or your server status.',
     fallback: "I don't know the answer — please contact the administration.",
     quickQuestions: [
       'What is Anti-Nuke?',
+      'How do whitelist & blacklist links work?',
       'How do backups work?',
-      'How do permissions work?',
-      'What is member tracking?',
+      'Is my server protection active?',
       'How do I kick or timeout?'
     ]
   },
   ar: {
-    title: 'مساعد أرغوس',
-    subtitle: 'إجابات سريعة حول الحماية ولوحة التحكم',
+    title: 'مساعد أرغوس الذكي',
+    subtitle: 'مدعوم بـ Gemini · الحماية ولوحة التحكم',
     openLabel: 'فتح شات بوت أرغوس',
     closeLabel: 'إغلاق المحادثة',
     resetLabel: 'مسح المحادثة',
-    placeholder: 'اسأل عن النسخ، الصلاحيات، مكافحة التخريب…',
+    placeholder: 'اسأل عن الحماية، أمان الروابط، النسخ، الصلاحيات…',
     sendLabel: 'إرسال',
-    welcome: 'مرحباً بك! أنا مساعد الغراب أرغوس. اسألني عن حماية السيرفر، النسخ الاحتياطية، الصلاحيات، التتبع، أو سجل الأحداث.',
+    thinking: 'جارٍ التفكير…',
+    welcome: 'مرحباً بك! أنا مساعد الغراب أرغوس الذكي. اسألني عن حماية السيرفر، القائمة البيضاء والسوداء للروابط، النسخ الاحتياطية، الصلاحيات، أو حالة سيرفرك.',
     fallback: 'لا أعرف الإجابة، تكلم مع الإدارة.',
     quickQuestions: [
       'ما هو Anti-Nuke؟',
+      'كيف تعمل القائمة البيضاء والسوداء؟',
       'كيف تعمل النسخ الاحتياطية؟',
-      'كيف أضبط الصلاحيات؟',
-      'ما هو تتبع الأعضاء؟',
+      'هل حماية سيرفري مفعّلة؟',
       'كيف أطرد أو أعزل عضواً؟'
     ]
   }
@@ -105,6 +108,7 @@ export default function ArgusChatbot() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
+  const [busy, setBusy] = useState(false);
   const bodyRef = useRef(null);
 
   useEffect(() => {
@@ -136,17 +140,45 @@ export default function ArgusChatbot() {
     ? messages
     : [{ id: 'welcome', role: 'bot', text: copy.welcome }];
 
-  const sendMessage = (text) => {
+  const sendMessage = async (text) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    const answer = findAnswer(trimmed, language);
+    if (!trimmed || busy) return;
+
     const stamp = Date.now();
+    const historySnapshot = messages.slice(-6).map((item) => ({ role: item.role, text: item.text }));
+    const guildMatch = window.location.pathname.match(/^\/guilds\/(\d{17,20})(?:\/|$)/);
+    const guildId = guildMatch ? guildMatch[1] : null;
+
     setMessages((current) => [
       ...current,
-      { id: `u-${stamp}`, role: 'user', text: trimmed },
-      { id: `b-${stamp}`, role: 'bot', text: answer }
+      { id: `u-${stamp}`, role: 'user', text: trimmed }
     ]);
     setInput('');
+    setBusy(true);
+
+    try {
+      const response = await sendAssistantChat({
+        message: trimmed,
+        language,
+        guildId,
+        history: historySnapshot
+      });
+      const replyText = typeof response?.reply === 'string' && response.reply.trim()
+        ? response.reply.trim()
+        : findAnswer(trimmed, language);
+      setMessages((current) => [
+        ...current,
+        { id: `b-${Date.now()}`, role: 'bot', text: replyText }
+      ]);
+    } catch {
+      const fallbackAnswer = findAnswer(trimmed, language);
+      setMessages((current) => [
+        ...current,
+        { id: `b-${Date.now()}`, role: 'bot', text: fallbackAnswer }
+      ]);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -179,11 +211,17 @@ export default function ArgusChatbot() {
               <p>{msg.text}</p>
             </div>
           ))}
+          {busy && (
+            <div className="argus-chat-msg is-bot is-thinking" role="status">
+              <span className="argus-chat-msg-avatar"><ArgusMark size={13} /></span>
+              <p>{copy.thinking}</p>
+            </div>
+          )}
         </div>
 
         <div className="argus-chatbot-quick">
           {copy.quickQuestions.map((question) => (
-            <button key={question} type="button" onClick={() => sendMessage(question)} tabIndex={open ? 0 : -1}>
+            <button key={question} type="button" disabled={busy} onClick={() => sendMessage(question)} tabIndex={open ? 0 : -1}>
               <Sparkles size={11} aria-hidden="true" />
               <span>{question}</span>
             </button>
@@ -200,12 +238,13 @@ export default function ArgusChatbot() {
           <input
             type="text"
             value={input}
-            maxLength={240}
+            maxLength={500}
+            disabled={busy}
             placeholder={copy.placeholder}
             onChange={(event) => setInput(event.target.value)}
             tabIndex={open ? 0 : -1}
           />
-          <button type="submit" aria-label={copy.sendLabel} disabled={!input.trim()} tabIndex={open ? 0 : -1}>
+          <button type="submit" aria-label={copy.sendLabel} disabled={busy || !input.trim()} tabIndex={open ? 0 : -1}>
             <Send size={14} aria-hidden="true" />
           </button>
         </form>

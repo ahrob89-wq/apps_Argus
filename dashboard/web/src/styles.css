@@ -5218,8 +5218,14 @@ html.theme-curtain-transition::view-transition-group(theme-curtain-beam) {
   margin: 0;
   padding: 9px 12px;
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
+  white-space: pre-line;
   border-radius: 13px;
+}
+.argus-chat-msg.is-thinking p {
+  color: var(--soft);
+  font-style: italic;
+  opacity: .85;
 }
 .argus-chat-msg.is-bot p {
   color: var(--text);

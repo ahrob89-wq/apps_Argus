@@ -216,3 +216,16 @@ export function prefetchGuildPageData(guildId, pageKey) {
   if (!target || getCachedApiData(target, 20_000) || inflightRequests.has(target)) return;
   void requestJson(target).catch(() => {});
 }
+
+export function sendAssistantChat({ message, language = 'ar', guildId = null, history = [] }) {
+  return requestJson('/api/v1/assistant/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message,
+      language,
+      ...(guildId ? { guildId } : {}),
+      history
+    })
+  });
+}
