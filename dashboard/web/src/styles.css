@@ -3139,11 +3139,28 @@ button:disabled { cursor: not-allowed; }
 .backup-card-actions button, .restore-confirm-form button { min-height: 34px; padding: 0 10px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
 .backup-card-actions button:hover:not(:disabled), .restore-confirm-form button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
 .backup-card-actions .tracking-action-danger { color: light-dark(#9f3030, #ff8c8c); }
-.restore-preview { display: grid; gap: 10px; }
+.restore-preview { display: grid; gap: 14px; }
 .restore-preview .read-section-heading { margin: 0; }
-.restore-warning { margin: 0; padding: 10px 12px; color: light-dark(#794d00, #f1d18a); background: light-dark(#fff5d8, #302719); border: 1px solid light-dark(#e6cc8d, #594525); border-radius: 8px; font-size: 12px; line-height: 1.6; }
+.restore-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin: 0; }
+.restore-stat-card { display: grid; gap: 4px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; }
+.restore-stat-card dt { margin: 0; color: var(--soft); font-size: 11px; }
+.restore-stat-card dd { margin: 0; color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.2; }
+.restore-warning { margin: 0; padding: 10px 13px; color: var(--text); background: light-dark(rgba(190, 18, 60, .06), rgba(225, 29, 72, .08)); border: 1px solid light-dark(rgba(190, 18, 60, .22), rgba(225, 29, 72, .25)); box-shadow: 0 0 18px light-dark(rgba(190, 18, 60, .05), rgba(225, 29, 72, .07)); border-radius: 9px; font-size: 12px; line-height: 1.6; }
 .restore-warning-list { margin: 0; padding-inline-start: 22px; color: var(--soft); font-size: 12px; }
-.restore-confirm-form { grid-template-columns: minmax(180px, 1fr) auto auto; }
+.restore-challenge-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 11px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.restore-challenge-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.restore-challenge-label { color: var(--soft); font-size: 12px; }
+.restore-code-badge { padding: 4px 11px; color: var(--text); background: var(--panel); border: 1px solid light-dark(rgba(190, 18, 60, .28), rgba(225, 29, 72, .35)); border-radius: 7px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: 2.5px; }
+.restore-copy-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: border-color .15s, color .15s; }
+.restore-copy-btn:hover { border-color: var(--gold); color: var(--gold); }
+.restore-copy-btn.is-copied { border-color: #22c55e; color: #22c55e; }
+.restore-challenge-expiry { color: var(--soft); font-size: 11.5px; }
+.restore-confirm-form { grid-template-columns: minmax(200px, 1fr) auto auto; margin-top: 2px; }
+.restore-code-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: 2px; text-align: center; }
+.restore-code-input::placeholder { font-family: inherit; font-weight: 400; letter-spacing: 0; font-size: 12px; opacity: .75; }
+.restore-confirm-form button.restore-submit-btn { color: #fff; background: var(--gold); border-color: var(--gold); font-weight: 600; }
+.restore-confirm-form button.restore-submit-btn:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+.restore-confirm-form button.restore-submit-btn:disabled { opacity: .45; cursor: not-allowed; }
 .settings-page, .settings-form { display: grid; gap: 14px; }
 .settings-page + .read-info-card { margin-top: 14px; }
 .settings-page-heading, .settings-group-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }

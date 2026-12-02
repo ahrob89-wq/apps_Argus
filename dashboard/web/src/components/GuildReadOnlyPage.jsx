@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import { Archive, Ban, BellRing, Check, CheckCircle2, CircleAlert, Eye, FolderTree, Globe, HardDrive, Hash, Link2, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings, Shield, ShieldAlert, ShieldCheck, Siren, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
+import { Archive, Ban, BellRing, Check, CheckCircle2, CircleAlert, Copy, Eye, FolderTree, Globe, HardDrive, Hash, Link2, Lock, LogOut, Menu, MessageSquareWarning, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings, Shield, ShieldAlert, ShieldCheck, Siren, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -769,6 +769,19 @@ function BackupsContent({
 }) {
   const [editingBackupId, setEditingBackupId] = useState(null);
   const [backupNameDraft, setBackupNameDraft] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
+
+  const handleCopyChallengeCode = async (code) => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      // Fallback: fill input directly if clipboard permission is blocked
+      setRestoreConfirmCode(code);
+    }
+  };
   const backups = Array.isArray(result?.items) ? result.items : [];
   const currentPage = Number.isInteger(result?.page) ? result.page : page;
   const hasMore = result?.hasMore === true && currentPage < 50;
@@ -788,21 +801,52 @@ function BackupsContent({
       </div>
       {backupAction && <p className={`backup-action-feedback ${backupAction.status === 'error' ? 'error' : backupAction.status === 'success' ? 'success' : ''}`} role={backupAction.status === 'error' ? 'alert' : 'status'}>{backupAction.message}</p>}
       {restorePreview && <section className="read-info-card panel restore-preview">
-        <div className="read-section-heading"><div><h2>{t.restorePreviewTitle}</h2><p>{t.restorePreviewSummary}</p></div><ShieldAlert size={17} aria-hidden="true" /></div>
-        <dl className="backup-metadata">
-          <div><dt>{t.restoreAdd}</dt><dd>{restorePreview.summary?.toAdd ?? 0}</dd></div>
-          <div><dt>{t.restoreModify}</dt><dd>{restorePreview.summary?.toModify ?? 0}</dd></div>
-          <div><dt>{t.restoreRemove}</dt><dd>{restorePreview.summary?.toRemove ?? 0}</dd></div>
-          <div><dt>{t.restoreDangerousPermissions}</dt><dd>{restorePreview.dangerousPermissionCount ?? 0}</dd></div>
-          <div><dt>{t.restoreWarnings}</dt><dd>{restorePreview.warningCount ?? 0}</dd></div>
+        <div className="read-section-heading">
+          <div>
+            <h2>{t.restorePreviewTitle}</h2>
+            <p>{t.restorePreviewSummary}</p>
+          </div>
+          <ShieldAlert size={17} aria-hidden="true" />
+        </div>
+        <dl className="restore-stats-grid">
+          <div className="restore-stat-card"><dt>{t.restoreAdd}</dt><dd>{restorePreview.summary?.toAdd ?? 0}</dd></div>
+          <div className="restore-stat-card"><dt>{t.restoreModify}</dt><dd>{restorePreview.summary?.toModify ?? 0}</dd></div>
+          <div className="restore-stat-card"><dt>{t.restoreRemove}</dt><dd>{restorePreview.summary?.toRemove ?? 0}</dd></div>
+          <div className="restore-stat-card"><dt>{t.restoreDangerousPermissions}</dt><dd>{restorePreview.dangerousPermissionCount ?? 0}</dd></div>
+          <div className="restore-stat-card"><dt>{t.restoreWarnings}</dt><dd>{restorePreview.warningCount ?? 0}</dd></div>
         </dl>
         <p className="restore-warning">{t.restoreSafetyNote}</p>
         {Array.isArray(restorePreview.warnings) && restorePreview.warnings.length > 0 && <ul className="restore-warning-list">{restorePreview.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul>}
-        <p>{t.restoreChallengePrompt} <code dir="ltr">{restorePreview.challenge.code}</code></p>
-        <p>{t.restoreChallengeExpires}: {formatDashboardTimestamp(restorePreview.challenge.expiresAt, language, t.timestampInvalid)}</p>
+        <div className="restore-challenge-card">
+          <div className="restore-challenge-main">
+            <span className="restore-challenge-label">{t.restoreChallengePrompt}</span>
+            <code className="restore-code-badge" dir="ltr">{restorePreview.challenge.code}</code>
+            <button
+              type="button"
+              className={`restore-copy-btn${codeCopied ? ' is-copied' : ''}`}
+              onClick={() => handleCopyChallengeCode(restorePreview.challenge.code)}
+            >
+              {codeCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{codeCopied ? (language === 'ar' ? 'تم النسخ' : 'Copied') : (language === 'ar' ? 'نسخ الرمز' : 'Copy')}</span>
+            </button>
+          </div>
+          <span className="restore-challenge-expiry">{t.restoreChallengeExpires}: {formatDashboardTimestamp(restorePreview.challenge.expiresAt, language, t.timestampInvalid)}</span>
+        </div>
         <form className="setting-action-form restore-confirm-form" onSubmit={(event) => { event.preventDefault(); onConfirmRestore(restorePreview.snapshotId); }}>
-          <label className="setting-control"><span>{t.restoreChallengeCode}</span><input value={restoreConfirmCode} onChange={(event) => setRestoreConfirmCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, '').slice(0, 6))} autoComplete="off" maxLength={6} required /></label>
-          <button type="submit" disabled={backupAction?.status === 'pending' || restoreConfirmCode.length !== 6}>{t.confirmRestore}</button>
+          <label className="setting-control">
+            <span>{t.restoreChallengeCode}</span>
+            <input
+              dir="ltr"
+              className="restore-code-input"
+              value={restoreConfirmCode}
+              placeholder={language === 'ar' ? `ضع الرمز هنا (${restorePreview.challenge.code})` : `Enter code (${restorePreview.challenge.code})`}
+              onChange={(event) => setRestoreConfirmCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, '').slice(0, 6))}
+              autoComplete="off"
+              maxLength={6}
+              required
+            />
+          </label>
+          <button type="submit" className="restore-submit-btn" disabled={backupAction?.status === 'pending' || restoreConfirmCode.length !== 6}>{t.confirmRestore}</button>
           <button type="button" disabled={backupAction?.status === 'pending'} onClick={() => { setRestoreConfirmCode(''); onPreviewRestore(null); }}>{t.cancel}</button>
         </form>
       </section>}
