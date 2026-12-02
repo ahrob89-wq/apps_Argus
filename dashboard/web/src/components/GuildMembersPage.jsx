@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Search, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
+import { Bot, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Search, ShieldAlert, ShieldCheck, UserRound, UsersRound, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { showRavenToast } from './RavenToast.jsx';
@@ -41,7 +41,12 @@ const pageCopy = {
     actionPartial: 'Discord applied the action, but audit logging did not finish. Verify the member before taking any action again.',
     scan: 'Argus Scan', scanning: 'Scanning…', scanRisk: 'Risk Score', scanAge: 'Account Age',
     scanTracking: 'Silent Tracking', scanAlerts: 'Prior Alerts', scanTrusted: 'Staff Trusted',
-    scanActive: 'Active', scanNone: 'Not tracked', scanFailed: 'Could not load security scan.', scanDays: 'd'
+    scanActive: 'Active', scanNone: 'Not tracked', scanFailed: 'Could not load security scan.', scanDays: 'd',
+    whitelisted: 'Whitelisted', whitelistAdd: 'Whitelist', whitelistRemove: 'Remove Whitelist',
+    confirmWhitelistAdd: (name) => `Add ${name} to the Argus Whitelist (exempt from Anti-Nuke & Link rules)?`,
+    confirmWhitelistRemove: (name) => `Remove ${name} from the Argus Whitelist?`,
+    whitelistAdded: 'Member added to Argus Whitelist.',
+    whitelistRemoved: 'Member removed from Argus Whitelist.'
   },
   ar: {
     subtitle: 'استعرض أعضاء السيرفر ورتبهم ونفّذ إجراءات الإشراف المسموح بها.',
@@ -75,7 +80,12 @@ const pageCopy = {
     actionPartial: 'نفّذ Discord الإجراء، لكن تعذر إكمال تسجيل التدقيق. تحقق من حالة العضو قبل أي إجراء آخر.',
     scan: 'فحص أمني', scanning: 'جارٍ الفحص…', scanRisk: 'درجة الخطورة', scanAge: 'عمر الحساب',
     scanTracking: 'التتبع الصامت', scanAlerts: 'التنبيهات السابقة', scanTrusted: 'موثوق من الإدارة',
-    scanActive: 'نشط', scanNone: 'غير متتبع', scanFailed: 'تعذر تحميل الفحص الأمني.', scanDays: 'يوم'
+    scanActive: 'نشط', scanNone: 'غير متتبع', scanFailed: 'تعذر تحميل الفحص الأمني.', scanDays: 'يوم',
+    whitelisted: 'وايت لست', whitelistAdd: 'وايت لست', whitelistRemove: 'إزالة وايت لست',
+    confirmWhitelistAdd: (name) => `هل تريد إضافة ${name} إلى القائمة البيضاء (الوايت لست) وإعفاءه من قيود مكافحة التخريب والروابط؟`,
+    confirmWhitelistRemove: (name) => `هل تريد إزالة ${name} من القائمة البيضاء (الوايت لست)؟`,
+    whitelistAdded: 'تمت إضافة العضو إلى القائمة البيضاء بنجاح.',
+    whitelistRemoved: 'تمت إزالة العضو من القائمة البيضاء بنجاح.'
   }
 };
 
@@ -87,7 +97,7 @@ function displayDate(value, language, fallback) {
   }).format(new Date(value));
 }
 
-function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, language, selectedAction, activeRoleId, onFilterRole, onSelectAction, onCopy, copiedId, busy, actionError, actionState, reason, setReason, durationHours, setDurationHours, onSubmitAction, onCancelAction }) {
+function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, language, selectedAction, activeRoleId, onFilterRole, onSelectAction, onToggleWhitelist, onCopy, copiedId, busy, actionError, actionState, reason, setReason, durationHours, setDurationHours, onSubmitAction, onCancelAction }) {
   const timedOut = member.timedOutUntil && Date.parse(member.timedOutUntil) > Date.now();
   const selected = selectedAction?.memberId === member.id ? selectedAction.action : null;
   const actionTitle = selected === 'kick' ? copy.kick : selected === 'timeout' ? copy.timeout : copy.release;
@@ -127,6 +137,7 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
             <strong>{member.displayName}</strong>
             {member.bot && <span className="members-type-badge bot"><Bot size={11} />{copy.bot}</span>}
             {member.owner && <span className="members-type-badge owner">{copy.owner}</span>}
+            {member.whitelisted && <span className="members-type-badge whitelist"><ShieldCheck size={11} />{copy.whitelisted}</span>}
             {timedOut && <span className="members-type-badge timeout"><Clock3 size={11} />{copy.activeTimeout}</span>}
           </div>
           <div className="members-meta-row">
@@ -137,10 +148,21 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
           </div>
         </div>
         <div className="members-actions">
-          <button type="button" className="members-action-button" onClick={toggleScan} disabled={scanBusy}>
+          <button type="button" className="members-action-button scan" onClick={toggleScan} disabled={scanBusy}>
             <Search size={13} aria-hidden="true" />
             {scanBusy ? copy.scanning : copy.scan}
           </button>
+          {!member.owner && capabilities.whitelist && (
+            <button
+              type="button"
+              className={`members-action-button whitelist${member.whitelisted ? ' is-whitelisted' : ''}`}
+              onClick={() => onToggleWhitelist(member)}
+              disabled={busy}
+            >
+              <ShieldCheck size={13} aria-hidden="true" />
+              {member.whitelisted ? copy.whitelistRemove : copy.whitelistAdd}
+            </button>
+          )}
           {!member.owner && member.id !== actorId && capabilities.moderate && (timedOut || !member.bot) && <button type="button" className="members-action-button timeout" onClick={() => onSelectAction(member, timedOut ? 'release' : 'timeout')} disabled={busy}>
             {timedOut ? <X size={13} aria-hidden="true" /> : <Clock3 size={13} aria-hidden="true" />}
             {timedOut ? copy.release : copy.timeout}
@@ -314,6 +336,38 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
     }
   };
 
+  const onToggleWhitelist = async (member) => {
+    const isRemoving = member.whitelisted === true;
+    const message = isRemoving
+      ? copy.confirmWhitelistRemove(member.displayName)
+      : copy.confirmWhitelistAdd(member.displayName);
+    if (!window.confirm(message)) return;
+    setActionState({ memberId: member.id, status: 'pending' });
+    setErrorCode('');
+    try {
+      await postGuildAction(guild.id, {
+        action: isRemoving ? 'whitelist-remove' : 'whitelist-add',
+        targetId: member.id,
+        reason: isRemoving ? 'Removed from whitelist via Members page' : 'Added to whitelist via Members page'
+      });
+      setActionState({ memberId: member.id, status: 'success' });
+      showRavenToast(isRemoving ? copy.whitelistRemoved : copy.whitelistAdded, 'success');
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
+        handledExpiry.current = true;
+        onSessionExpired();
+        return;
+      }
+      showRavenToast(copy.actionFailed(error.message), 'error', 5000);
+      setActionState({
+        memberId: member.id,
+        status: 'error',
+        error: { code: error.message, partial: false }
+      });
+    }
+  };
+
   const onSubmitAction = async (member, action) => {
     if (reason.trim().length < 3) return;
     const message = action === 'kick' ? copy.confirmKick(member.displayName)
@@ -431,7 +485,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
                 <div className="tracking-empty panel"><UsersRound size={21} aria-hidden="true" /><h2>{search || roleId ? copy.noMatches : copy.noMembers}</h2><p>{search || roleId ? copy.noMatches : copy.noMembersDescription}</p></div>
               ) : (
                 <section className="members-list" aria-label={copy.listLabel}>
-                  {members.map((member, index) => <MemberCard key={member.id} guildId={guild.id} index={index} member={member} actorId={user?.id} capabilities={result?.capabilities || {}} copy={copy} language={language} selectedAction={selectedAction} activeRoleId={roleId} onFilterRole={(clickedRoleId) => { setRoleId((current) => current === clickedRoleId ? '' : clickedRoleId); resetPagination(); }} onSelectAction={(item, action) => { setSelectedAction({ memberId: item.id, action }); setActionState(null); setReason(''); }} onCopy={onCopy} copiedId={copiedId} busy={actionState?.status === 'pending'} actionError={actionState?.memberId === member.id ? actionState.error : null} actionState={actionState} reason={reason} setReason={setReason} durationHours={durationHours} setDurationHours={setDurationHours} onSubmitAction={onSubmitAction} onCancelAction={() => { setSelectedAction(null); setActionState(null); setReason(''); }} />)}
+                  {members.map((member, index) => <MemberCard key={member.id} guildId={guild.id} index={index} member={member} actorId={user?.id} capabilities={result?.capabilities || {}} copy={copy} language={language} selectedAction={selectedAction} activeRoleId={roleId} onFilterRole={(clickedRoleId) => { setRoleId((current) => current === clickedRoleId ? '' : clickedRoleId); resetPagination(); }} onSelectAction={(item, action) => { setSelectedAction({ memberId: item.id, action }); setActionState(null); setReason(''); }} onToggleWhitelist={onToggleWhitelist} onCopy={onCopy} copiedId={copiedId} busy={actionState?.status === 'pending'} actionError={actionState?.memberId === member.id ? actionState.error : null} actionState={actionState} reason={reason} setReason={setReason} durationHours={durationHours} setDurationHours={setDurationHours} onSubmitAction={onSubmitAction} onCancelAction={() => { setSelectedAction(null); setActionState(null); setReason(''); }} />)}
                 </section>
               )}
               {(currentPage > 1 || result?.hasMore) && <nav className="tracking-pagination" aria-label={copy.listLabel}><button type="button" className="tracking-reset-button" disabled={currentPage <= 1 || showLoading} onClick={() => { setPageCursors((values) => values.slice(0, -1)); setResult(null); }}><ChevronLeft size={14} aria-hidden="true" />{copy.previous}</button><span>{copy.page(currentPage)}</span><button type="button" className="tracking-reset-button" disabled={!result?.hasMore || !result.nextCursor || showLoading} onClick={() => { if (result.nextCursor) setPageCursors((values) => [...values, result.nextCursor]); setResult(null); }}>{copy.next}<ChevronRight size={14} aria-hidden="true" /></button></nav>}

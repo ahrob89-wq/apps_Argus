@@ -420,6 +420,8 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
       'antinuke-config': 'protection.manage',
       'lockdown-start': 'protection.manage',
       'lockdown-end': 'protection.manage',
+      'whitelist-add': 'protection.manage',
+      'whitelist-remove': 'protection.manage',
       trust: 'tracking.manage',
       'tracking-clear': 'tracking.manage',
       'tracking-extend': 'tracking.manage',
@@ -453,7 +455,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
         ? guild.owner === true
       : ['lockdown-start', 'lockdown-end'].includes(action)
         ? administrator || (permissions & DISCORD_MANAGE_GUILD) !== 0n
-      : action === 'backup-create'
+      : action === 'backup-create' || action === 'whitelist-add' || action === 'whitelist-remove'
         ? administrator
         : ['timeout', 'jail', 'unjail', 'member-timeout', 'member-release'].includes(action)
         ? administrator || (permissions & DISCORD_MODERATE_MEMBERS) !== 0n
@@ -469,11 +471,15 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     const canModerate = guild.owner === true || (policy?.enabled === true
         ? hasDashboardPermission(policy, session.user.id, roleIds, 'members.moderate')
         : administrator || (permissions & DISCORD_MODERATE_MEMBERS) !== 0n);
+    const canWhitelist = guild.owner === true || (policy?.enabled === true
+        ? hasDashboardPermission(policy, session.user.id, roleIds, 'protection.manage')
+        : administrator);
     return allowed ? Object.freeze({
         actorId: session.user.id,
         guildId,
         canKick,
-        canModerate
+        canModerate,
+        canWhitelist
     }) : null;
   }
 

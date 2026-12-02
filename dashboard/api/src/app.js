@@ -448,7 +448,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     const backupWorkflow = backupAction || backupMutation;
     const durationAction = ['tracking-extend', 'tracking-reduce', 'jail', 'member-timeout'].includes(action);
     if (!/^\d{17,20}$/.test(guildId || '') ||
-        !['trust', 'timeout', 'ban', 'kick', 'member-timeout', 'member-release', 'tracking-clear', 'tracking-extend', 'tracking-reduce', 'jail', 'unjail', 'backup-create', 'antinuke-config', 'lockdown-start', 'lockdown-end', 'backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore', 'settings-options', 'settings-save', 'access-policy-save'].includes(action) ||
+        !['trust', 'timeout', 'ban', 'kick', 'member-timeout', 'member-release', 'whitelist-add', 'whitelist-remove', 'tracking-clear', 'tracking-extend', 'tracking-reduce', 'jail', 'unjail', 'backup-create', 'antinuke-config', 'lockdown-start', 'lockdown-end', 'backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore', 'settings-options', 'settings-save', 'access-policy-save'].includes(action) ||
         (!backupWorkflow && !configAction && !lockdownAction && !settingsAction && !accessPolicyAction && !/^\d{17,20}$/.test(targetId || '')) ||
         (!backupWorkflow && !settingsAction && !accessPolicyAction && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > (lockdownAction ? 200 : 300))) ||
         (accessPolicyAction && (typeof body.accessPolicyEnabled !== 'boolean' ||
@@ -596,7 +596,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       }
       return reply.code(bridgeResponse.status).send(bridgeResponse.ok ? {
         ...result,
-        capabilities: { kick: authorized.canKick, moderate: authorized.canModerate }
+        capabilities: { kick: authorized.canKick, moderate: authorized.canModerate, whitelist: authorized.canWhitelist }
       } : result);
     } catch (error) {
       if (error?.name === 'DiscordSessionExpiredError') {
