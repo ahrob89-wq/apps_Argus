@@ -27,6 +27,8 @@ const eventNames = {
   'antinuke.rogue_bot': ['Unauthorized bot detected', 'اكتشاف بوت غير مصرح به'],
   'antinuke.whitelist_changed': ['Whitelist changed', 'تغيير قائمة السماح'],
   'backup.restore_completed': ['Backup restore completed', 'اكتملت استعادة نسخة احتياطية'],
+  'link_policy.all_links_blocked': ['All-links policy blocked a link', 'تم حظر رابط عبر سياسة حظر جميع الروابط'],
+  'link_policy.blacklisted_link_blocked': ['Blacklisted link blocked', 'تم حظر رابط من القائمة السوداء'],
   'links.malicious_url': ['Malicious link blocked', 'تم حظر رابط ضار'],
   'lockdown_partially_restored': ['Lockdown partially lifted', 'رُفع الإغلاق جزئيًا'],
   'lockdown_started': ['Emergency lockdown started', 'بدأ الإغلاق الطارئ'],

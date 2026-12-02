@@ -3544,6 +3544,26 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
   font-size: 11px;
   font-weight: 600;
 }
+.settings-panel-icon.is-danger {
+  color: var(--rose-hi);
+  background: color-mix(in srgb, var(--rose) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--rose) 38%, var(--border));
+}
+.link-policy-add-button.is-blacklist {
+  background: light-dark(#be123c, #e11d48);
+  border-color: light-dark(#be123c, #e11d48);
+}
+.link-policy-quick-chip.is-blacklist:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--rose) 55%, var(--border));
+  background: color-mix(in srgb, var(--rose) 14%, var(--surface));
+}
+.link-policy-chip.is-blacklist {
+  background: color-mix(in srgb, var(--rose) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--rose) 44%, var(--border));
+}
+.link-policy-chip.is-blacklist svg {
+  color: var(--rose-hi);
+}
 
 @media (max-width: 920px) {
   .settings-workspace { grid-template-columns: minmax(0, 1fr); }

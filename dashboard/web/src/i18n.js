@@ -1,6 +1,6 @@
 export const translations = {
   en: {
-    overview: 'Overview', analytics: 'Analytics', tracking: 'Tracking', members: 'Members', permissions: 'Permissions', events: 'Security Events', 'link-security': 'Link security', linkSecuritySubtitle: 'Control the all-links policy, whitelisted links, and role/member exceptions.', settings: 'Settings', signOut: 'Sign out', signingOut: 'Signing out…', workspace: 'WORKSPACE', discordAccount: 'Discord account', dashboardLabel: 'Argus dashboard', mainNavigation: 'Main navigation',
+    overview: 'Overview', analytics: 'Analytics', tracking: 'Tracking', members: 'Members', permissions: 'Permissions', events: 'Security Events', 'link-security': 'Link security', linkSecuritySubtitle: 'Control the all-links policy, link whitelist & blacklist, and role/member exceptions.', settings: 'Settings', signOut: 'Sign out', signingOut: 'Signing out…', workspace: 'WORKSPACE', discordAccount: 'Discord account', dashboardLabel: 'Argus dashboard', mainNavigation: 'Main navigation',
     selectedServer: 'Selected server', switchServer: 'Switch server', search: 'Search members or events', notifications: 'Notifications, 1 unread', account: 'Account menu', language: 'Language', breadcrumb: 'Breadcrumb', menu: 'Open navigation menu', closeMenu: 'Close navigation menu',
     securityOverview: 'Security Overview', subtitle: 'Monitor protection and recent activity for Argus Security Lab.',
     active: 'Protection Active', updated: 'Preview snapshot · not live data', refresh: 'Refresh database connection',
@@ -19,7 +19,7 @@ export const translations = {
     available: 'Available', settingsSubtitle: 'Review the safe configuration currently stored for this server.', backups: 'Backups', backupsSubtitle: 'Review backup metadata available to server administrators.', health: 'Health', healthSubtitle: 'Review the current API, database, bot, and gateway status.', refreshPage: 'Refresh page', loadingPage: (title) => `Loading ${title.toLowerCase()}…`, refreshingPage: 'Refreshing this page…', readOnlyPageNote: 'Read-only server data provided by the dashboard API', settingsReadOnly: 'Configuration values · read only', settingsConfiguration: 'Configuration', generalSettings: 'General settings', settingLanguage: 'Dashboard language', securityLogChannel: 'Security log channel configured', ownerAlerts: 'Owner alerts enabled', arabic: 'Arabic', english: 'English', settingsNotConfigured: 'Settings are not configured', settingsNotConfiguredDetail: 'This server does not have a saved dashboard settings record yet.', securityModules: 'Security modules', noModuleSettings: 'No module configuration is available.', antiNukeModule: 'Anti-Nuke', raidModule: 'Raid protection', trackingModule: 'Member tracking', verificationModule: 'Verification', alertsModule: 'Alerts', appealsModule: 'Appeals', mode: 'Mode', unauthorizedBotAction: 'Unauthorized bot action', quarantineRole: 'Quarantine role configured', quarantineTimeout: 'Quarantine timeout (hours)', thresholds: 'Thresholds', escalation: 'Escalation', channelDelete: 'Channel deletion', channelCreate: 'Channel creation', roleDelete: 'Role deletion', roleCreate: 'Role creation', memberRemoval: 'Member removal', webhookCreate: 'Webhook creation', limit: 'Limit', windowSeconds: 'Window (seconds)', banAfterBreaches: 'Ban after breaches', windowMinutes: 'Window (minutes)', watchJoins: 'Watch joins', watchWindow: 'Join window (seconds)', modeJoins: 'Mode join threshold', modeWindow: 'Mode window (seconds)', suspiciousRatio: 'Suspicious ratio', suspiciousScore: 'Suspicious score tier', highRiskScore: 'High-risk score tier', criticalScore: 'Critical score tier', trackingDuration: 'Tracking duration (hours)', usernameEntropy: 'Username entropy threshold', channelConfigured: 'Tracking channel configured', stripUnverifiedRoles: 'Strip roles before verification', panelConfigured: 'Verification panel configured', reviewChannelConfigured: 'Appeal review channel configured', antiNukeControls: 'Anti-Nuke controls', ownerOnlyAntiNuke: 'Server owner only · changes are recorded in the security log.', enableAntiNuke: 'Enable protection', disableAntiNuke: 'Disable protection', confirmDisableAntiNuke: 'Disabling Anti-Nuke reduces server protection. Confirm?', enforceMode: 'Enforce', monitorMode: 'Monitor only', thresholdCategory: 'Action category', saveAntiNukeSettings: 'Save threshold', settingsActionSucceeded: 'Anti-Nuke settings updated.', notAvailable: 'Not available', configured: 'Configured', backupArchive: 'Backup archive', backupMetadataOnly: 'Metadata only · backup contents and checksums are not exposed.', noBackups: 'No backup records', noBackupsDetail: 'No backup metadata is available for this server.', unnamedBackup: 'Unnamed backup', backupType: 'Trigger', createdBy: 'Created by', schemaVersion: 'Schema version', backupSize: 'Snapshot size', backupRoles: 'Roles', backupCategories: 'Categories', backupChannels: 'Channels', backupsPagination: 'Backup pages', backupPageUnavailable: 'Could not load this backup page. The metadata already shown is still available.', backupsDeniedTitle: 'Administrator access required', backupsDeniedDescription: 'Only the server owner or an administrator can view backup metadata.', readPageDeniedTitle: 'Server data unavailable', readPageDeniedDescription: 'This server is no longer available to your Discord account. Select a server you can manage.', systemHealth: 'Service status', healthSourceDetail: 'Status returned by the dashboard health API.'
   },
   ar: {
-    overview: 'نظرة عامة', analytics: 'تحليلات الأمان', tracking: 'التتبع', members: 'الأعضاء', permissions: 'الصلاحيات', events: 'أحداث الأمان', 'link-security': 'أمان الروابط', linkSecuritySubtitle: 'تحكم بسياسة حظر جميع الروابط، والروابط البيضاء المسموح بها، واستثناءات الرتب والأعضاء.', settings: 'الإعدادات', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', workspace: 'مساحة العمل', discordAccount: 'حساب Discord', dashboardLabel: 'لوحة تحكم Argus', mainNavigation: 'التنقل الرئيسي',
+    overview: 'نظرة عامة', analytics: 'تحليلات الأمان', tracking: 'التتبع', members: 'الأعضاء', permissions: 'الصلاحيات', events: 'أحداث الأمان', 'link-security': 'أمان الروابط', linkSecuritySubtitle: 'تحكم بسياسة حظر جميع الروابط، والقائمة البيضاء والسوداء للروابط، واستثناءات الرتب والأعضاء.', settings: 'الإعدادات', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', workspace: 'مساحة العمل', discordAccount: 'حساب Discord', dashboardLabel: 'لوحة تحكم Argus', mainNavigation: 'التنقل الرئيسي',
     selectedServer: 'السيرفر المحدد', switchServer: 'تبديل السيرفر', search: 'ابحث عن عضو أو حدث', notifications: 'الإشعارات، إشعار جديد واحد', account: 'قائمة الحساب', language: 'اللغة', breadcrumb: 'مسار الصفحة', menu: 'فتح قائمة التنقل', closeMenu: 'إغلاق قائمة التنقل',
     securityOverview: 'نظرة عامة على الأمان', subtitle: 'تابع الحماية والنشاط الأخير في Argus Security Lab.',
     active: 'الحماية مفعّلة', updated: 'معاينة · بيانات غير مباشرة', refresh: 'تحديث اتصال قاعدة البيانات',
@@ -184,6 +184,17 @@ Object.assign(translations.en, {
   linkPolicyAllowedLinksLimit: 'Maximum limit of 100 whitelisted links reached.',
   linkPolicyAllowedLinksRemove: 'Remove link',
   linkPolicyAllowedLinksCount: (count) => `${count} / 100`,
+  linkPolicyBlacklistModule: 'Link blacklist (blocked domains & links)',
+  linkPolicyBlacklistDescription: 'Always active — even when "Enable all-links blocking" is turned off. Any matching link is deleted immediately unless whitelisted.',
+  linkPolicyBlockedLinks: 'Blacklisted links & domains',
+  linkPolicyBlockedLinksDesc: 'Add base domains or URL prefixes to block (e.g. discord.gg, discord.com/invite, tiktok.com). Any sub-link or extension under them will be deleted immediately unless it is in the whitelist.',
+  linkPolicyBlockedLinksHelp: 'Works independently from all-links blocking. For example, block discord.gg here and add discord.gg/yourserver to the whitelist above so only your server invite is allowed.',
+  linkPolicyBlockedLinksPlaceholder: 'discord.gg, discord.com/invite, tiktok.com',
+  linkPolicyBlockedLinksAdd: 'Block link',
+  linkPolicyBlockedLinksEmpty: 'No blacklisted links yet. Add domains like discord.gg or tiktok.com to block them automatically without turning on all-links blocking.',
+  linkPolicyBlockedLinksActive: (count) => `Active (${count})`,
+  linkPolicyBlockedLinksInactive: 'Empty',
+  linkPolicyBlockedLinksNote: 'Works even when all-links blocking is disabled. Whitelisted links, the server owner, administrators, and allowed roles/users are exempt.',
   lockdownControls: 'Emergency lockdown',
   generatedAt: 'Last saved'
 });
@@ -334,6 +345,17 @@ Object.assign(translations.ar, {
   linkPolicyAllowedLinksLimit: 'تم الوصول إلى الحد الأقصى (100 رابط مسموح).',
   linkPolicyAllowedLinksRemove: 'إزالة الرابط',
   linkPolicyAllowedLinksCount: (count) => `${count} / 100`,
+  linkPolicyBlacklistModule: 'القائمة السوداء للروابط المحظورة',
+  linkPolicyBlacklistDescription: 'تعمل هذه القائمة دائمًا — حتى لو كانت ميزة «تفعيل حظر جميع الروابط» مطفأة. أي رابط مطابق يُحذف فورًا إلا إذا كان في القائمة البيضاء.',
+  linkPolicyBlockedLinks: 'الروابط والنطاقات المحظورة',
+  linkPolicyBlockedLinksDesc: 'أضف النطاقات أو الروابط الرئيسية الممنوعة (مثل discord.gg أو discord.com/invite أو tiktok.com). سيتم حذف أي رابط أو امتداد تابع لها مباشرة ما لم يكن ضمن القائمة البيضاء.',
+  linkPolicyBlockedLinksHelp: 'تعمل بشكل مستقل عن حظر جميع الروابط. مثلًا: احظر discord.gg هنا وأضف رابط سيرفرك فقط في القائمة البيضاء بالأعلى ليُسمح به وحده.',
+  linkPolicyBlockedLinksPlaceholder: 'discord.gg, discord.com/invite, tiktok.com',
+  linkPolicyBlockedLinksAdd: 'حظر رابط',
+  linkPolicyBlockedLinksEmpty: 'لا توجد روابط في القائمة السوداء بعد. أضف نطاقات مثل discord.gg أو tiktok.com لحظرها تلقائيًا دون الحاجة لتفعيل حظر جميع الروابط.',
+  linkPolicyBlockedLinksActive: (count) => `نشط (${count})`,
+  linkPolicyBlockedLinksInactive: 'فارغة',
+  linkPolicyBlockedLinksNote: 'تعمل القائمة السوداء حتى عند إيقاف «حظر جميع الروابط»، وتُستثنى منها الروابط البيضاء ومالك السيرفر والمديرون والرتب والأعضاء المسموح لهم.',
   lockdownControls: 'الإغلاق الطارئ',
   generatedAt: 'آخر حفظ'
 });

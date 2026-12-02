@@ -248,6 +248,14 @@ function projectGuildSettings(row, guild) {
       ...copyAllowedValues(newcomerSandboxStored, ['durationHours'])
     };
   }
+function sanitizeLinkRuleList(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry) => typeof entry === 'string' && entry.trim().length > 0 && entry.trim().length <= 200)
+    .map((entry) => entry.trim())
+    .slice(0, 100);
+}
+
   const linkPolicyStored = isRecord(stored.link_policy) ? stored.link_policy : stored.linkPolicy;
   if (isRecord(linkPolicyStored)) {
     modules.linkPolicy = {
@@ -258,12 +266,8 @@ function projectGuildSettings(row, guild) {
       allowedUserIds: Array.isArray(linkPolicyStored.allowedUserIds)
         ? linkPolicyStored.allowedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
         : [],
-      allowedLinks: Array.isArray(linkPolicyStored.allowedLinks)
-        ? linkPolicyStored.allowedLinks
-            .filter((entry) => typeof entry === 'string' && entry.trim().length > 0 && entry.trim().length <= 200)
-            .map((entry) => entry.trim())
-            .slice(0, 100)
-        : []
+      allowedLinks: sanitizeLinkRuleList(linkPolicyStored.allowedLinks),
+      blockedLinks: sanitizeLinkRuleList(linkPolicyStored.blockedLinks)
     };
   }
 
