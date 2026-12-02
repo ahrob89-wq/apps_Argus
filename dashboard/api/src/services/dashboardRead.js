@@ -271,6 +271,16 @@ function sanitizeLinkRuleList(value) {
     };
   }
 
+  const backupsStored = isRecord(stored.backups) ? stored.backups : null;
+  if (backupsStored) {
+    modules.backups = {
+      autoSchedule: ['off', 'daily', 'weekly', 'monthly', 'yearly'].includes(backupsStored.autoSchedule)
+        ? backupsStored.autoSchedule
+        : 'off',
+      lastAutoBackupAt: typeof backupsStored.lastAutoBackupAt === 'string' ? backupsStored.lastAutoBackupAt : null
+    };
+  }
+
   return {
     guild: { id: guild.id, name: guild.name },
     configured: true,

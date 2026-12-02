@@ -765,11 +765,54 @@ function SettingsContent({
 function BackupsContent({
   result, page, limit, onPageChange, setLimit, state, language, t,
   onCreateBackup, canCreateBackup, onDeleteBackup, onRenameBackup, onPreviewRestore, onConfirmRestore,
-  isGuildOwner, backupAction, restorePreview, restoreConfirmCode, setRestoreConfirmCode
+  isGuildOwner, backupAction, restorePreview, restoreConfirmCode, setRestoreConfirmCode,
+  canManageSettings, autoBackupConfig, onSaveAutoSchedule, autoScheduleBusy
 }) {
   const [editingBackupId, setEditingBackupId] = useState(null);
   const [backupNameDraft, setBackupNameDraft] = useState('');
+  const [newBackupName, setNewBackupName] = useState('');
+  const [scheduleDraft, setScheduleDraft] = useState(autoBackupConfig?.autoSchedule || 'off');
   const [codeCopied, setCodeCopied] = useState(false);
+
+  useEffect(() => {
+    setScheduleDraft(autoBackupConfig?.autoSchedule || 'off');
+  }, [autoBackupConfig?.autoSchedule]);
+
+  const scheduleLabels = language === 'ar'
+    ? {
+        title: 'النسخ الاحتياطي التلقائي',
+        subtitle: 'ينشئ Argus نسخة احتياطية كاملة للسيرفر تلقائياً حسب الجدول المحدد دون تكرار الأسماء.',
+        label: 'التكرار التلقائي',
+        save: 'حفظ الجدول',
+        saving: 'جارٍ الحفظ…',
+        lastRun: 'آخر نسخة تلقائية',
+        never: 'لم يُنفذ بعد',
+        namePlaceholder: 'اسم النسخة (اختياري، تلقائي إذا تُرك فارغاً)',
+        options: [
+          { value: 'off', label: 'معطل (يدوي فقط)' },
+          { value: 'daily', label: 'يومي (كل 24 ساعة)' },
+          { value: 'weekly', label: 'أسبوعي (كل 7 أيام)' },
+          { value: 'monthly', label: 'شهري (كل 30 يوماً)' },
+          { value: 'yearly', label: 'سنوي (كل 365 يوماً)' }
+        ]
+      }
+    : {
+        title: 'Automatic Backups',
+        subtitle: 'Argus automatically captures a full server snapshot on your chosen schedule with unique names.',
+        label: 'Schedule frequency',
+        save: 'Save schedule',
+        saving: 'Saving…',
+        lastRun: 'Last auto-backup',
+        never: 'Not run yet',
+        namePlaceholder: 'Backup name (optional, auto-named if empty)',
+        options: [
+          { value: 'off', label: 'Off (Manual only)' },
+          { value: 'daily', label: 'Daily (Every 24h)' },
+          { value: 'weekly', label: 'Weekly (Every 7 days)' },
+          { value: 'monthly', label: 'Monthly (Every 30 days)' },
+          { value: 'yearly', label: 'Yearly (Every 365 days)' }
+        ]
+      };
 
   const handleCopyChallengeCode = async (code) => {
     if (!code) return;
@@ -792,13 +835,75 @@ function BackupsContent({
         <div className="backup-toolbar-actions">
           <label><span>{t.rowsPerPage}</span><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{BACKUP_LIMITS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
           {canCreateBackup && (
-            <button type="button" className="backup-create-button" onClick={onCreateBackup} disabled={backupAction?.status === 'pending'}>
-              <Plus size={15} aria-hidden="true" />
-              <span>{t.createBackup}</span>
-            </button>
+            <div className="backup-create-group">
+              <input
+                type="text"
+                className="backup-name-input"
+                value={newBackupName}
+                maxLength={100}
+                placeholder={scheduleLabels.namePlaceholder}
+                disabled={backupAction?.status === 'pending'}
+                onChange={(event) => setNewBackupName(event.target.value.slice(0, 100))}
+              />
+              <button
+                type="button"
+                className="backup-create-button"
+                onClick={async () => {
+                  const ok = await onCreateBackup(newBackupName);
+                  if (ok) setNewBackupName('');
+                }}
+                disabled={backupAction?.status === 'pending'}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>{t.createBackup}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
+      {canManageSettings && (
+        <section className="backup-auto-card panel">
+          <div className="backup-auto-info">
+            <div className="backup-auto-title-row">
+              <RotateCcw size={15} aria-hidden="true" />
+              <h3>{scheduleLabels.title}</h3>
+            </div>
+            <p>{scheduleLabels.subtitle}</p>
+            <small>
+              {scheduleLabels.lastRun}: {autoBackupConfig?.lastAutoBackupAt
+                ? formatDashboardTimestamp(autoBackupConfig.lastAutoBackupAt, language, t.timestampInvalid)
+                : scheduleLabels.never}
+            </small>
+          </div>
+          <form
+            className="backup-auto-controls"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSaveAutoSchedule(scheduleDraft);
+            }}
+          >
+            <label className="setting-control">
+              <span>{scheduleLabels.label}</span>
+              <select
+                value={scheduleDraft}
+                disabled={autoScheduleBusy}
+                onChange={(event) => setScheduleDraft(event.target.value)}
+              >
+                {scheduleLabels.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="submit"
+              className="backup-auto-save-btn"
+              disabled={autoScheduleBusy || scheduleDraft === (autoBackupConfig?.autoSchedule || 'off')}
+            >
+              {autoScheduleBusy ? scheduleLabels.saving : scheduleLabels.save}
+            </button>
+          </form>
+        </section>
+      )}
       {backupAction && <p className={`backup-action-feedback ${backupAction.status === 'error' ? 'error' : backupAction.status === 'success' ? 'success' : ''}`} role={backupAction.status === 'error' ? 'alert' : 'status'}>{backupAction.message}</p>}
       {restorePreview && <section className="read-info-card panel restore-preview">
         <div className="read-section-heading">
@@ -1624,15 +1729,50 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
   const [channelsState, setChannelsState] = useState('idle');
   const [restorePreview, setRestorePreview] = useState(null);
   const [restoreConfirmCode, setRestoreConfirmCode] = useState('');
+  const [autoBackupConfig, setAutoBackupConfig] = useState({ autoSchedule: 'off', lastAutoBackupAt: null });
+  const [autoScheduleBusy, setAutoScheduleBusy] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const handledExpiry = useRef(false);
   const refresh = () => setRefreshToken((value) => value + 1);
-  const createBackup = async () => {
-    if (!window.confirm(t.confirmCreateBackup)) return;
+  const duplicateBackupNameMessage = language === 'ar'
+    ? 'يوجد نسخة احتياطية بهذا الاسم بالفعل. اختر اسماً مختلفاً.'
+    : 'A backup with this name already exists. Choose a different name.';
+  const createBackup = async (customName = '') => {
+    if (!window.confirm(t.confirmCreateBackup)) return false;
+    const trimmedName = typeof customName === 'string' ? customName.trim().slice(0, 100) : '';
     setBackupAction({ status: 'pending', message: t.backupInProgress });
     try {
-      const response = await postGuildAction(guild.id, { action: 'backup-create' });
+      const response = await postGuildAction(guild.id, {
+        action: 'backup-create',
+        ...(trimmedName ? { backupName: trimmedName } : {})
+      });
       setBackupAction({ status: 'success', message: t.backupCreated(response.backup?.id || t.notAvailable) });
+      refresh();
+      return true;
+    } catch (error) {
+      if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
+        handledExpiry.current = true;
+        onSessionExpired();
+        return false;
+      }
+      const message = error.message === 'DUPLICATE_BACKUP_NAME'
+        ? duplicateBackupNameMessage
+        : t.backupCreateFailed(error.message);
+      setBackupAction({ status: 'error', message });
+      refresh();
+      return false;
+    }
+  };
+  const saveAutoBackupSchedule = async (autoSchedule) => {
+    setAutoScheduleBusy(true);
+    setBackupAction({ status: 'pending', message: t.settingsSaving });
+    try {
+      await postGuildAction(guild.id, { action: 'settings-save', settings: { backups: { autoSchedule } } });
+      setAutoBackupConfig((prev) => ({ ...prev, autoSchedule }));
+      setBackupAction({
+        status: 'success',
+        message: language === 'ar' ? 'تم حفظ جدول النسخ الاحتياطي التلقائي.' : 'Automatic backup schedule saved.'
+      });
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -1640,8 +1780,9 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         onSessionExpired();
         return;
       }
-      setBackupAction({ status: 'error', message: t.backupCreateFailed(error.message) });
-      refresh();
+      setBackupAction({ status: 'error', message: t.settingsSaveFailed(error.message) });
+    } finally {
+      setAutoScheduleBusy(false);
     }
   };
   const deleteBackupFromDashboard = async (snapshotId) => {
@@ -1682,7 +1823,11 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         onSessionExpired();
         return;
       }
-      const message = error.message === 'BACKUP_RENAME_AUDIT_FAILED' ? t.backupRenamePartial : t.backupRenameFailed(error.message);
+      const message = error.message === 'DUPLICATE_BACKUP_NAME'
+        ? duplicateBackupNameMessage
+        : error.message === 'BACKUP_RENAME_AUDIT_FAILED'
+          ? t.backupRenamePartial
+          : t.backupRenameFailed(error.message);
       setBackupAction({ status: 'error', message });
     }
   };
@@ -1824,6 +1969,19 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     return () => controller.abort();
   }, [backupLimit, backupPage, guild.id, onSessionExpired, page, refreshToken]);
 
+  useEffect(() => {
+    if (page !== 'backups' || !canViewSettings) return undefined;
+    const controller = new AbortController();
+    getGuildSettings(guild.id, controller.signal).then((settingsData) => {
+      const bk = settingsData?.settings?.modules?.backups;
+      setAutoBackupConfig({
+        autoSchedule: bk?.autoSchedule || 'off',
+        lastAutoBackupAt: bk?.lastAutoBackupAt || null
+      });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [canViewSettings, guild.id, page, refreshToken]);
+
   const title = page === 'settings' ? t.settings : page === 'link-security' ? t['link-security'] : t.backups;
   const loading = state === 'loading' || state === 'loading-page';
 
@@ -1851,7 +2009,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
           {result && page === 'link-security' && <LinkPolicyContent data={result} t={t} roleOptions={roleOptions} channelsState={channelsState} canManageSettings={canManageSettings} busy={settingsAction?.status === 'pending'} onSaveSettings={(settings) => runGuildAction('settings-save', { settings })} onReloadChannels={refresh} />}
           {result && page === 'settings' && <LockdownControls canManageGuild={canManageProtection} t={t} onAction={runGuildAction} busy={settingsAction?.status === 'pending'} />}
           {['settings', 'link-security'].includes(page) && settingsAction && <p className={`backup-action-feedback ${settingsAction.status === 'error' ? 'error' : settingsAction.status === 'success' ? 'success' : ''}`} role={settingsAction.status === 'error' ? 'alert' : 'status'}>{settingsAction.message}</p>}
-          {result && page === 'backups' && <BackupsContent result={result} page={backupPage} limit={backupLimit} onPageChange={(nextPage) => { setBackupPage(nextPage); setRefreshToken((value) => value + 1); }} setLimit={(value) => { setBackupLimit(value); setBackupPage(1); setResult(null); }} state={state} language={language} t={t} onCreateBackup={createBackup} canCreateBackup={canCreateBackup} onDeleteBackup={deleteBackupFromDashboard} onRenameBackup={renameBackupFromDashboard} onPreviewRestore={previewBackupRestore} onConfirmRestore={confirmBackupRestore} isGuildOwner={guild.owner === true} backupAction={backupAction} restorePreview={restorePreview} restoreConfirmCode={restoreConfirmCode} setRestoreConfirmCode={setRestoreConfirmCode} />}
+          {result && page === 'backups' && <BackupsContent result={result} page={backupPage} limit={backupLimit} onPageChange={(nextPage) => { setBackupPage(nextPage); setRefreshToken((value) => value + 1); }} setLimit={(value) => { setBackupLimit(value); setBackupPage(1); setResult(null); }} state={state} language={language} t={t} onCreateBackup={createBackup} canCreateBackup={canCreateBackup} onDeleteBackup={deleteBackupFromDashboard} onRenameBackup={renameBackupFromDashboard} onPreviewRestore={previewBackupRestore} onConfirmRestore={confirmBackupRestore} isGuildOwner={guild.owner === true} backupAction={backupAction} restorePreview={restorePreview} restoreConfirmCode={restoreConfirmCode} setRestoreConfirmCode={setRestoreConfirmCode} canManageSettings={canManageSettings} autoBackupConfig={autoBackupConfig} onSaveAutoSchedule={saveAutoBackupSchedule} autoScheduleBusy={autoScheduleBusy} />}
 
           <footer className="page-footer"><span><Shield size={14} aria-hidden="true" />{page === 'backups' ? t.backupsActionsNote : t.settingsFooter}</span><span>ARGUS SECURITY · {new Date().getUTCFullYear()}</span></footer>
         </main>

@@ -490,6 +490,9 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
             accessPolicyEnabled: body.accessPolicyEnabled,
             accessPolicyEntries: body.accessPolicyEntries
           } : {}),
+          ...(action === 'backup-create' && typeof body.backupName === 'string' && body.backupName.trim()
+            ? { backupName: body.backupName.trim().slice(0, 100) }
+            : {}),
           ...(backupMutation ? {
             snapshotId: body.snapshotId,
             ...(action === 'backup-rename' ? { backupName: body.backupName.trim() } : {}),

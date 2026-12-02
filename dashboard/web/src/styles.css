@@ -3122,7 +3122,20 @@ button:disabled { cursor: not-allowed; }
 .tracking-action-feedback, .backup-action-feedback { grid-column: 1 / -1; margin: 0; color: var(--soft); font-size: 12px; }
 .tracking-action-feedback.success, .backup-action-feedback.success { color: light-dark(#237749, #72d99e); }
 .tracking-action-feedback.error, .backup-action-feedback.error { color: light-dark(#a52e2e, #ff8989); }
-.backup-toolbar-actions { display: flex; align-items: end; gap: 10px; }
+.backup-toolbar-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.backup-create-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.backup-name-input { min-width: 210px; min-height: 36px; padding: 6px 10px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
+.backup-auto-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin-bottom: 14px; }
+.backup-auto-info { display: grid; gap: 4px; max-width: 560px; }
+.backup-auto-title-row { display: flex; align-items: center; gap: 7px; color: var(--gold); }
+.backup-auto-title-row h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 650; }
+.backup-auto-info p { margin: 0; color: var(--soft); font-size: 12px; line-height: 1.5; }
+.backup-auto-info small { color: var(--soft); font-size: 11px; opacity: .85; }
+.backup-auto-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.backup-auto-controls .setting-control { min-width: 195px; }
+.backup-auto-save-btn { min-height: 36px; padding: 0 14px; color: #fff; background: var(--gold); border: 1px solid var(--gold); border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.backup-auto-save-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.backup-auto-save-btn:disabled { opacity: .45; cursor: not-allowed; }
 .backup-toolbar-actions .refresh-button { white-space: nowrap; }
 .backup-action-feedback { margin: -2px 0 12px; }
 .settings-access-fieldset { display: grid; min-width: 0; gap: 16px; margin: 0; padding: 0; border: 0; }
