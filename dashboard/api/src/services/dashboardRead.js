@@ -42,6 +42,7 @@ const PUBLIC_ERRORS = Object.freeze({
   INVALID_GUILD_ID: { statusCode: 400, message: 'A valid server ID is required.' },
   INVALID_PAGINATION: { statusCode: 400, message: 'Pagination is outside the allowed range.' },
   INVALID_FILTERS: { statusCode: 400, message: 'One or more filters are invalid.' },
+  INVALID_QUERY: { statusCode: 400, message: 'The query parameter is invalid.' },
   ADMIN_REQUIRED: { statusCode: 403, message: 'Administrator access is required for this resource.' },
   GUILD_NOT_AVAILABLE: { statusCode: 404, message: 'The requested server is not available.' },
   READ_UNAVAILABLE: { statusCode: 503, message: 'Data could not be loaded right now.' }
@@ -653,13 +654,16 @@ export function createDashboardReadService({
           .maybeSingle(),
         supabaseClient
           .from('security_events')
-          .select('id,event_type,severity,summary,created_at')
+          .select('id,type,severity,summary,created_at')
           .eq('guild_id', guild.id)
           .or(`target_id.eq.${userId},actor_id.eq.${userId}`)
           .order('created_at', { ascending: false })
           .limit(20)
       ]);
     } catch {
+      throw new DashboardReadError('READ_UNAVAILABLE');
+    }
+    if (eventsRes?.error) {
       throw new DashboardReadError('READ_UNAVAILABLE');
     }
 
@@ -690,7 +694,7 @@ export function createDashboardReadService({
       warningOrCriticalCount: warningOrCritical,
       recentEvents: events.slice(0, 5).map((row) => ({
         id: row.id,
-        type: row.event_type,
+        type: row.type,
         severity: row.severity,
         summary: row.summary,
         createdAt: row.created_at

@@ -395,7 +395,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     if (typeof rawPermissions === 'string' && /^\d+$/.test(rawPermissions)) permissions = BigInt(rawPermissions);
     const administrator = guild.owner === true || (permissions & DISCORD_ADMINISTRATOR) !== 0n;
     const backupMutation = ['backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore'].includes(action);
-    const ownerOnlyAction = backupMutation || action === 'access-policy-read' || action === 'access-policy-save';
+    const ownerOnlyAction = backupMutation || action === 'access-policy-read' || action === 'access-policy-save' || action === 'antinuke-config';
     const requiredPermission = ({
       overview: 'overview.view',
       'overview-view': 'overview.view',

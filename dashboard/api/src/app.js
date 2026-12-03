@@ -50,7 +50,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     },
     bodyLimit: 64 * 1024,
     requestTimeout: 10_000,
-    trustProxy: false,
+    trustProxy: true,
     // OAuth callbacks contain one-time codes in their query string. Avoid
     // automatic request logs that could record those values.
     disableRequestLogging: true
@@ -105,8 +105,14 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       if (typeof publicBridgeUrl === 'string') {
         try {
           const parsed = new URL(publicBridgeUrl);
-          if (parsed.protocol !== 'https:' || parsed.search || parsed.hash ||
-              parsed.pathname !== '/v1/tracking/actions') {
+          const configuredHost = new URL(config.dashboardActionBridge.url).hostname.toLowerCase();
+          const allowedHosts = (process.env.DASHBOARD_ACTION_BRIDGE_ALLOWED_HOSTS || configuredHost)
+            .split(',')
+            .map((host) => host.trim().toLowerCase())
+            .filter(Boolean);
+          if (parsed.protocol !== 'https:' || parsed.username || parsed.password ||
+              parsed.search || parsed.hash || parsed.pathname !== '/v1/tracking/actions' ||
+              !allowedHosts.includes(parsed.hostname.toLowerCase())) {
             throw new Error('Invalid public action bridge URL');
           }
           app.dashboardActionBridgeUrl = parsed.toString();
@@ -252,8 +258,14 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   app.post('/api/v1/guilds/:guildId/audit', {
     config: { rateLimit: { max: 6, timeWindow: '1 minute' } }
   }, async (request, reply) => {
-    const sessionId = authService.getSessionIdFromRequest(request);
     reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) {
+      return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '')) {
+      return reply.code(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'A JSON request body is required.' } });
+    }
+    const sessionId = authService.getSessionIdFromRequest(request);
     if (!authService.getSession(sessionId)) {
       return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
     }
@@ -680,12 +692,14 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       return reply.code(400).send({ error: { code: 'INVALID_ASSISTANT_MESSAGE', message: 'Provide a message between 1 and 500 characters.' } });
     }
 
+    const sessionId = authService.getSessionIdFromRequest(request);
+    if (!authService.getSession(sessionId)) {
+      return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    }
+
     let guildContext = null;
     if (guildId) {
-      const sessionId = authService.getSessionIdFromRequest(request);
-      if (authService.getSession(sessionId)) {
-        guildContext = await app.dashboardRead.getGuildOverview({ sessionId, guildId }).catch(() => null);
-      }
+      guildContext = await app.dashboardRead.getGuildOverview({ sessionId, guildId }).catch(() => null);
     }
 
     try {
