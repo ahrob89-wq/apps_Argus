@@ -1016,7 +1016,7 @@ function BackupsContent({
 }
 
 function LinkRuleListEditor({
-  items, presets, variant = 'whitelist', label, placeholder, addLabel, emptyLabel,
+  items, conflictingItems = [], presets, variant = 'whitelist', label, placeholder, addLabel, emptyLabel,
   canManageSettings, busy, resetSignal, onChange, t
 }) {
   const [input, setInput] = useState('');
@@ -1041,6 +1041,21 @@ function LinkRuleListEditor({
       const normalized = normalizeAllowedLinkEntry(token);
       if (!normalized) {
         setError(t.linkPolicyAllowedLinksInvalid);
+        return;
+      }
+      const conflict = findMatchingLinkRule(normalized, conflictingItems)
+        || conflictingItems.find((existing) => Boolean(findMatchingLinkRule(existing, [normalized])));
+      if (conflict) {
+        const isAr = document.documentElement.lang === 'ar';
+        setError(
+          variant === 'blacklist'
+            ? (isAr
+                ? `الرابط «${normalized}» يتعارض مع «${conflict}» الموجود في القائمة البيضاء؛ احذفه من القائمة البيضاء أولاً.`
+                : `"${normalized}" conflicts with "${conflict}" in the Whitelist. Remove it from the Whitelist first.`)
+            : (isAr
+                ? `الرابط «${normalized}» يتعارض مع «${conflict}» الموجود في القائمة السوداء؛ احذفه من القائمة السوداء أولاً.`
+                : `"${normalized}" conflicts with "${conflict}" in the Blacklist. Remove it from the Blacklist first.`)
+        );
         return;
       }
       normalizedBatch.push(normalized);
@@ -1572,6 +1587,7 @@ function LinkPolicyContent({
                   <LinkRuleListEditor
                     variant="whitelist"
                     items={allowedLinks}
+                    conflictingItems={blockedLinks}
                     presets={LINK_POLICY_QUICK_PRESETS}
                     label={t.linkPolicyAllowedLinks}
                     placeholder={t.linkPolicyAllowedLinksPlaceholder}
@@ -1604,6 +1620,7 @@ function LinkPolicyContent({
                   <LinkRuleListEditor
                     variant="blacklist"
                     items={blockedLinks}
+                    conflictingItems={allowedLinks}
                     presets={LINK_POLICY_BLACKLIST_PRESETS}
                     label={t.linkPolicyBlockedLinks}
                     placeholder={t.linkPolicyBlockedLinksPlaceholder}
