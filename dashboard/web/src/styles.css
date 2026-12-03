@@ -6050,6 +6050,33 @@ html.theme-curtain-transition::view-transition-group(theme-curtain-beam) {
   cursor: pointer;
   transition: background .18s ease, color .18s ease;
 }
+.public-features-tab > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.public-features-tab strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.public-features-tab small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+@media (max-width: 900px) {
+  .public-features-showcase {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .public-features-stage {
+    padding: 18px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+}
 .public-features-tab::before {
   content: "";
   position: absolute;
