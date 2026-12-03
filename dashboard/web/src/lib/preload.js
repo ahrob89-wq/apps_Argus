@@ -38,7 +38,7 @@ export function prefetchSidebarRoute(key, guildId) {
 }
 
 export function warmDashboardChunks() {
-  const keys = ['overview', 'tracking', 'members', 'events', 'analytics', 'link-security', 'settings', 'backups'];
+  const keys = ['tracking', 'members', 'events', 'link-security', 'settings', 'backups'];
   const run = () => {
     keys.forEach((key, index) => {
       window.setTimeout(() => preloadRouteChunk(key), index * 160);

@@ -3,6 +3,7 @@ import { Bot, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Filt
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { showRavenToast } from './RavenToast.jsx';
+import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildMembers, inspectGuildMember, postGuildAction } from '../lib/api.js';
 
@@ -341,7 +342,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
     const message = isRemoving
       ? copy.confirmWhitelistRemove(member.displayName)
       : copy.confirmWhitelistAdd(member.displayName);
-    if (!window.confirm(message)) return;
+    if (!(await argusConfirm({ message, danger: isRemoving }))) return;
     setActionState({ memberId: member.id, status: 'pending' });
     setErrorCode('');
     try {
@@ -373,7 +374,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
     const message = action === 'kick' ? copy.confirmKick(member.displayName)
       : action === 'timeout' ? copy.confirmTimeout(member.displayName)
         : copy.confirmRelease(member.displayName);
-    if (!window.confirm(message)) return;
+    if (!(await argusConfirm({ message, danger: action === 'kick' || action === 'timeout' }))) return;
     setActionState({ memberId: member.id, status: 'pending' });
     setErrorCode('');
     try {

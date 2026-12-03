@@ -575,7 +575,7 @@ export function createDashboardReadService({
           days: activityResults
         },
         recentEvents: events,
-        securityAudit: projectSecurityAudit(settings.securityAudit)
+        securityAudit: projectSecurityAudit(settings.security_audit || settings.securityAudit)
       };
 
       setOverviewCache(guild.id, payload, generatedAt, expectedGen);

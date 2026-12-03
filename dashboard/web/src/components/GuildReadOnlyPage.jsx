@@ -3,6 +3,7 @@ import { Archive, Ban, BellRing, Check, CheckCircle2, CircleAlert, Copy, Eye, Fo
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
+import { argusConfirm } from './ConfirmDialog.jsx';
 import { getGuildBackups, getGuildSettings, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
@@ -396,11 +397,11 @@ function LockdownControls({ canManageGuild, t, onAction, busy }) {
     <section className="read-info-card panel">
       <div className="read-section-heading"><div><h2>{t.lockdownControls}</h2><p>{t.lockdownWarning}</p></div><ShieldAlert size={17} aria-hidden="true" /></div>
       <div className="tracking-action-buttons">
-        <button type="button" disabled={busy} onClick={() => {
-          if (window.confirm(t.confirmLockdownStart)) onAction('lockdown-start', { reason: t.dashboardLockdownReason });
+        <button type="button" disabled={busy} onClick={async () => {
+          if (await argusConfirm({ message: t.confirmLockdownStart, danger: true })) onAction('lockdown-start', { reason: t.dashboardLockdownReason });
         }}>{t.startLockdown}</button>
-        <button type="button" disabled={busy} onClick={() => {
-          if (window.confirm(t.confirmLockdownEnd)) onAction('lockdown-end', { reason: t.dashboardLockdownEndReason });
+        <button type="button" disabled={busy} onClick={async () => {
+          if (await argusConfirm({ message: t.confirmLockdownEnd })) onAction('lockdown-end', { reason: t.dashboardLockdownEndReason });
         }}>{t.endLockdown}</button>
       </div>
     </section>
@@ -509,18 +510,18 @@ function SettingsContent({
 
   return (
     <div className="settings-page">
-      <form className="settings-form" onSubmit={(event) => {
+      <form className="settings-form" onSubmit={async (event) => {
         event.preventDefault();
         if (!trackingOrderValid) {
           setValidationError(t.settingsValidation);
           setActiveTab('tracking');
           return;
         }
-        if (baseline.antinuke.enabled && !draft.antinuke.enabled && !window.confirm(t.confirmDisableAntiNuke)) return;
+        if (baseline.antinuke.enabled && !draft.antinuke.enabled && !(await argusConfirm({ message: t.confirmDisableAntiNuke, danger: true }))) return;
         if (baseline.antinuke.botScreeningMode !== 'off' && draft.antinuke.botScreeningMode === 'off' &&
-            !window.confirm(t.confirmDisableBotScreening)) return;
-        if (baseline.raid.enabled && !draft.raid.enabled && !window.confirm(t.confirmDisableRaid)) return;
-        if (baseline.general.securityLogChannelId && !draft.general.securityLogChannelId && !window.confirm(t.confirmClearSecurityChannel)) return;
+            !(await argusConfirm({ message: t.confirmDisableBotScreening, danger: true }))) return;
+        if (baseline.raid.enabled && !draft.raid.enabled && !(await argusConfirm({ message: t.confirmDisableRaid, danger: true }))) return;
+        if (baseline.general.securityLogChannelId && !draft.general.securityLogChannelId && !(await argusConfirm({ message: t.confirmClearSecurityChannel, danger: true }))) return;
         setValidationError('');
         onSaveSettings(serializeSettingsDraft(draft, changedSections));
       }}>
@@ -1755,7 +1756,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     ? 'يوجد نسخة احتياطية بهذا الاسم بالفعل. اختر اسماً مختلفاً.'
     : 'A backup with this name already exists. Choose a different name.';
   const createBackup = async (customName = '') => {
-    if (!window.confirm(t.confirmCreateBackup)) return false;
+    if (!(await argusConfirm({ message: t.confirmCreateBackup }))) return false;
     const trimmedName = typeof customName === 'string' ? customName.trim().slice(0, 100) : '';
     setBackupAction({ status: 'pending', message: t.backupInProgress });
     try {
@@ -1803,7 +1804,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     }
   };
   const deleteBackupFromDashboard = async (snapshotId) => {
-    if (!window.confirm(t.confirmDeleteBackup)) return;
+    if (!(await argusConfirm({ message: t.confirmDeleteBackup, danger: true }))) return;
     setBackupAction({ status: 'pending', message: t.backupDeleteInProgress });
     try {
       await postGuildAction(guild.id, { action: 'backup-delete', snapshotId });
@@ -1871,7 +1872,7 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     }
   };
   const confirmBackupRestore = async (snapshotId) => {
-    if (!restorePreview || !window.confirm(t.confirmRestoreFinal)) return;
+    if (!restorePreview || !(await argusConfirm({ message: t.confirmRestoreFinal, danger: true }))) return;
     setBackupAction({ status: 'pending', message: t.restoreInProgress });
     try {
       await postGuildAction(guild.id, {

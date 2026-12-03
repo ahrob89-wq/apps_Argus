@@ -633,17 +633,32 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     } catch {
       database = { status: 'unavailable' };
     }
+    let actionBridge = { status: app.dashboardActionBridgeUrl ? 'unknown' : 'unconfigured' };
+    if (app.dashboardActionBridgeUrl) {
+      try {
+        const probe = await fetch(app.dashboardActionBridgeUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+          signal: AbortSignal.timeout(2500)
+        });
+        actionBridge = { status: probe.status === 502 || probe.status === 503 ? 'unreachable' : 'available' };
+      } catch {
+        actionBridge = { status: 'unreachable' };
+      }
+    }
     return {
       generatedAt: new Date().toISOString(),
       api: { status: 'available' },
       database,
       bot: app.botHeartbeat.snapshot(),
+      actionBridge,
       discordGateway: { status: 'unknown', reason: 'The dashboard API cannot observe the bot gateway directly.' }
     };
   });
 
   app.post('/api/v1/assistant/chat', {
-    config: { rateLimit: { max: 20, timeWindow: '1 minute' } }
+    config: { rateLimit: { max: 12, timeWindow: '1 minute' } }
   }, async (request, reply) => {
     reply.header('cache-control', 'no-store');
     if (request.headers.origin !== config.webOrigin) {

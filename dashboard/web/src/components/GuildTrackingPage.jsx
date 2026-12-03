@@ -3,6 +3,7 @@ import { Check, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Shield, Users } f
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { showRavenToast } from './RavenToast.jsx';
+import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildTracking, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
@@ -198,7 +199,7 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
   };
   const onTrackingAction = async (action, targetId, details) => {
     if (['tracking-clear', 'jail', 'unjail', 'ban'].includes(action) &&
-        !window.confirm(t.confirmMemberAction)) return;
+        !(await argusConfirm({ message: t.confirmMemberAction, danger: ['jail', 'ban'].includes(action) }))) return;
     setActionState({ userId: targetId, status: 'pending' });
     try {
       const response = await postGuildAction(guild.id, { action, targetId, ...details });

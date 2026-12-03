@@ -6130,3 +6130,122 @@ html.theme-curtain-transition::view-transition-group(theme-curtain-beam) {
   background: var(--gold);
   border-color: var(--gold);
 }
+
+/* In-app Confirmation Modal */
+.argus-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 13, 16, .66);
+  backdrop-filter: blur(6px);
+  animation: argusFadeIn .16s ease-out;
+}
+.argus-confirm-dialog {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .42);
+}
+.argus-confirm-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.argus-confirm-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.argus-confirm-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--gold);
+  background: var(--gold-soft);
+  border: 1px solid light-dark(rgba(61, 122, 90, .28), rgba(91, 154, 120, .32));
+}
+.argus-confirm-icon.is-danger {
+  color: var(--red);
+  background: light-dark(rgba(220, 38, 38, .10), rgba(239, 68, 68, .12));
+  border-color: light-dark(rgba(220, 38, 38, .28), rgba(239, 68, 68, .32));
+}
+.argus-confirm-close {
+  margin-inline-start: auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+.argus-confirm-close:hover { color: var(--text); border-color: var(--gold); }
+.argus-confirm-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.argus-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+.argus-confirm-cancel,
+.argus-confirm-submit {
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border);
+}
+.argus-confirm-cancel {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.argus-confirm-cancel:hover { border-color: var(--gold); }
+.argus-confirm-submit {
+  color: #fff;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.argus-confirm-submit.is-danger {
+  background: var(--red);
+  border-color: var(--red);
+}
+.argus-confirm-submit:hover { filter: brightness(1.08); }
+@keyframes argusFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Mobile 375px-640px Polish */
+@media (max-width: 640px) {
+  .members-list { grid-template-columns: 1fr; }
+  .members-actions { max-width: 100%; justify-content: flex-start; }
+  .link-security-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .link-security-tabs { flex-wrap: wrap; }
+  .backup-create-group { width: 100%; }
+  .backup-name-input { min-width: 0; flex: 1 1 180px; }
+  .backup-auto-controls { width: 100%; }
+  .backup-auto-controls .setting-control { min-width: 0; flex: 1 1 160px; }
+  .restore-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .restore-challenge-card { flex-direction: column; align-items: flex-start; }
+  .page-content { padding-inline: 14px; }
+}

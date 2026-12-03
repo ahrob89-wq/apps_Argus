@@ -6,6 +6,7 @@ import { warmDashboardChunks } from './lib/preload.js';
 import { translations } from './i18n.js';
 import { ContentSkeleton, FullPageSkeleton } from './components/LoadingSkeleton.jsx';
 import RavenToast, { showRavenToast } from './components/RavenToast.jsx';
+import ConfirmDialog from './components/ConfirmDialog.jsx';
 import ArgusChatbot from './components/ArgusChatbot.jsx';
 
 const LandingPage = lazy(() => import('./components/LandingPage.jsx'));
@@ -402,6 +403,7 @@ export default function App() {
       <AmbientStars />
       <Suspense fallback={<PageLoading />}><DashboardApp /></Suspense>
       <RavenToast />
+      <ConfirmDialog />
       <ArgusChatbot />
     </>
   );
