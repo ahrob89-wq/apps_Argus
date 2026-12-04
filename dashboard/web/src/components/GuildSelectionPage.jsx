@@ -10,13 +10,13 @@ const copy = {
     eyebrow: 'ARGUS WORKSPACE', title: 'Choose a server', description: 'Servers where your account has access to the Argus dashboard are listed.',
     loading: 'Loading your available servers…', emptyTitle: 'No managed servers found', empty: 'This account has no servers available to manage with Argus.',
     failedTitle: 'Servers could not be loaded', failed: 'Discord server access could not be checked. Try again in a moment.', scopeRequired: 'Sign out and sign in again to allow Argus to verify your server roles.', retry: 'Try again', open: 'Open server', connected: 'Managed by Argus',
-    signedIn: 'Signed in as', home: 'Argus home', navigation: 'Server selection', language: 'العربية', signOut: 'Sign out', signingOut: 'Signing out…'
+    signedIn: 'Signed in as', home: 'Argus home', navigation: 'Server selection', account: 'Account menu', language: 'العربية', signOut: 'Sign out', signingOut: 'Signing out…'
   },
   ar: {
     eyebrow: 'مساحة Argus', title: 'اختر سيرفرًا', description: 'تظهر هنا السيرفرات التي يملك حسابك صلاحية الوصول إلى لوحة Argus فيها.',
     loading: 'جارٍ تحميل السيرفرات المتاحة…', emptyTitle: 'لا توجد سيرفرات متاحة', empty: 'لا يملك هذا الحساب سيرفرات يمكنه إدارتها باستخدام Argus.',
     failedTitle: 'تعذر تحميل السيرفرات', failed: 'تعذر التحقق من صلاحية الوصول إلى سيرفرات Discord. حاول مجددًا بعد قليل.', scopeRequired: 'سجّل الخروج ثم ادخل مجددًا للسماح لـ Argus بالتحقق من رتبك في السيرفر.', retry: 'إعادة المحاولة', open: 'فتح السيرفر', connected: 'مُدار بواسطة Argus',
-    signedIn: 'مسجل الدخول باسم', home: 'صفحة Argus', navigation: 'اختيار السيرفر', language: 'English', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…'
+    signedIn: 'مسجل الدخول باسم', home: 'صفحة Argus', navigation: 'اختيار السيرفر', account: 'قائمة الحساب', language: 'English', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…'
   }
 };
 
@@ -25,7 +25,7 @@ function iconUrl(guild) {
   return `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=96`;
 }
 
-export default function GuildSelectionPage({ language, user, state, authBusy, siteAdmin = false, onSignOut, onLanguageToggle, onRetry, onSelect, onHome, onAdminHealth }) {
+export default function GuildSelectionPage({ language, user, state, authBusy, siteAdmin = false, onSignOut, onLanguageToggle, onRetry, onSelect, onHome, onAdminHealth, onNavigate }) {
   const t = copy[language];
   const adminCopy = getDashboardCopy(language);
   return (
@@ -56,7 +56,7 @@ export default function GuildSelectionPage({ language, user, state, authBusy, si
         </a>
         <nav className="guild-selection-actions" aria-label={t.navigation}>
           <span className="guild-selection-signed-in">{t.signedIn}</span>
-          <UserProfileBadge user={user} className="guild-selection-profile" />
+          <UserProfileBadge user={user} className="guild-selection-profile" ariaLabel={t.account} onNavigate={onNavigate} />
           <ThemeToggle language={language} />
           {siteAdmin && <button type="button" className="route-home-link" onClick={onAdminHealth}><Activity size={14} aria-hidden="true" />{adminCopy.adminDashboard}</button>}
           <button type="button" className="route-language-button" onClick={() => onLanguageToggle(language === 'en' ? 'ar' : 'en')}>{t.language}</button>

@@ -420,7 +420,7 @@ export default function GuildPermissionsPage({
           </button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{copy.breadcrumb}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <UserProfileBadge user={user} />
+            <UserProfileBadge user={user} ariaLabel={t.account} onNavigate={onNavigate} />
             <div className="language-toggle" role="group" aria-label={t.language}>
               <button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button>
               <button type="button" aria-pressed={isArabic} onClick={() => onLanguageToggle('ar')}>عربي</button>

@@ -13,6 +13,7 @@ const LandingPage = lazy(() => import('./components/LandingPage.jsx'));
 const PublicInfoPage = lazy(() => import('./components/PublicInfoPage.jsx'));
 const RoutePage = lazy(() => import('./components/RoutePage.jsx'));
 const GuildSelectionPage = lazy(() => import('./components/GuildSelectionPage.jsx'));
+const ProfileComingSoonPage = lazy(() => import('./components/ProfileComingSoonPage.jsx'));
 const GuildOverviewPage = lazy(() => import('./components/GuildOverviewPage.jsx'));
 const GuildAnalyticsPage = lazy(() => import('./components/GuildAnalyticsPage.jsx'));
 const GuildTrackingPage = lazy(() => import('./components/GuildTrackingPage.jsx'));
@@ -221,6 +222,12 @@ function DashboardApp() {
   }, []);
 
   useEffect(() => {
+    if (route.name === 'profile' && ['unauthenticated', 'unavailable'].includes(auth.status)) {
+      navigate('/login', { replace: true });
+    }
+  }, [route.name, auth.status, navigate]);
+
+  useEffect(() => {
     if (authBootstrapStarted.current) return;
     authBootstrapStarted.current = true;
 
@@ -348,6 +355,11 @@ function DashboardApp() {
       onLanguageToggle={changeLanguage} onLogin={() => navigate(auth.status === 'authenticated' ? '/guilds' : '/login')} />;
   }
 
+  if (route.name === 'profile') {
+    if (auth.status !== 'authenticated') return <FullPageSkeleton language={language} />;
+    return <ProfileComingSoonPage t={translations[language]} language={language} user={auth.user} authBusy={authBusy} onNavigate={navigate} onSignOut={signOut} onLanguageToggle={changeLanguage} />;
+  }
+
   if (route.name === 'guilds' && auth.status === 'authenticated') {
     const state = guildList.userId === currentUserId && guildList.status !== 'idle'
       ? guildList
@@ -355,7 +367,7 @@ function DashboardApp() {
       return <GuildSelectionPage language={language} user={auth.user} state={state} authBusy={authBusy} siteAdmin={auth.siteAdmin} onAdminHealth={() => navigate('/admin/health')} onSignOut={signOut} onLanguageToggle={changeLanguage} onRetry={() => setGuildListReload((value) => value + 1)} onSelect={(guildId) => {
         const selectedGuild = state.items.find((item) => item.id === guildId);
         navigate(`/guilds/${guildId}/${firstGuildPage(selectedGuild)}`);
-      }} onHome={() => navigate('/')} />;
+      }} onHome={() => navigate('/')} onNavigate={navigate} />;
   }
 
   const defaultAccessStatus = auth.status === 'unavailable' ? 'error' : auth.status === 'unauthenticated' ? 'unauthenticated' : 'loading';

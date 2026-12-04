@@ -9,6 +9,7 @@ export function resolveRoute(pathname) {
   if (path === '/') return { name: 'landing' };
   if (['/features', '/privacy', '/setup'].includes(path)) return { name: 'public-page', page: path.slice(1) };
   if (path === '/login') return { name: 'login' };
+  if (path === '/profile') return { name: 'profile' };
   if (path === '/guilds') return { name: 'guilds' };
   if (path === '/admin/health') return { name: 'admin-health' };
   if (path === '/admin/control') return { name: 'admin-control', section: 'overview' };

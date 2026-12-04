@@ -254,6 +254,10 @@ Object.assign(translations.en, {
     monthly: 'Automatic backups are scheduled every 30 days.',
     yearly: 'Automatic backups are scheduled every 365 days.'
   },
+  profilePageLabel: 'Account profile',
+  profileComingSoon: 'Coming soon',
+  profileComingSoonDescription: 'A dedicated profile and personal account settings page is on the way.',
+  backToServers: 'Back to servers',
   generatedAt: 'Last saved'
 });
 
@@ -473,5 +477,9 @@ Object.assign(translations.ar, {
     monthly: 'النسخ التلقائي مجدول كل 30 يومًا.',
     yearly: 'النسخ التلقائي مجدول كل 365 يومًا.'
   },
+  profilePageLabel: 'الملف الشخصي',
+  profileComingSoon: 'قادم قريبًا',
+  profileComingSoonDescription: 'صفحة الملف الشخصي وإعدادات الحساب ستتوفر قريبًا.',
+  backToServers: 'العودة إلى السيرفرات',
   generatedAt: 'آخر حفظ'
 });

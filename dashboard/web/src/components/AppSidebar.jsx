@@ -3,6 +3,7 @@ import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, Link2, LogOu
 import { getDashboardCopy } from '../dashboardCopy.js';
 import { prefetchSidebarRoute } from '../lib/preload.js';
 import ArgusMark from './ArgusMark.jsx';
+import DiscordUserAvatar from './DiscordUserAvatar.jsx';
 
 const navItems = [
   { key: 'overview', icon: LayoutDashboard, active: true },
@@ -124,7 +125,7 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
 
       <div className="sidebar-bottom">
         <div className="sidebar-system"><span className={`status-indicator ${botStatus}`} /><span>{botStatus === 'online' ? t.botOnline : botStatus === 'offline' ? t.botOffline : t.botUnknown}</span></div>
-        <div className="profile-row"><div className="profile-avatar">{user?.username?.slice(0, 2).toUpperCase() || 'LH'}</div><div className="profile-copy"><strong>{user?.globalName || user?.username || 'Server Admin'}</strong><small>{live ? t.discordAccount : 'Discord account'}</small></div>{live ? <button className="sidebar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={t.signOut || 'Sign out'}><LogOut size={15} aria-hidden="true" /></button> : <Activity size={15} className="profile-more" aria-hidden="true" />}</div>
+        <div className="profile-row"><DiscordUserAvatar user={user} className="profile-avatar" /><div className="profile-copy"><strong>{user?.globalName || user?.username || 'Server Admin'}</strong><small>{live ? t.discordAccount : 'Discord account'}</small></div>{live ? <button className="sidebar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={t.signOut || 'Sign out'}><LogOut size={15} aria-hidden="true" /></button> : <Activity size={15} className="profile-more" aria-hidden="true" />}</div>
       </div>
     </aside>
   );
