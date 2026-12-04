@@ -1,4 +1,5 @@
 const CONTROL_FEATURES = ['antiNuke', 'raidDefense', 'tracking', 'linkScanning', 'verification', 'backups', 'alerts'];
+const BACKUP_AUTO_SCHEDULES = new Set(['daily', 'weekly', 'monthly', 'yearly']);
 
 function isRecord(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -41,6 +42,7 @@ export function projectProtectionStatus(settings = {}, controlSnapshot, guildId)
   const maintenanceMode = controlAvailable ? controlSnapshot.maintenanceMode : null;
   const feature = (key, moduleEnabled = true) =>
     combineFeatureState(getControlFeatureEnabled(controlSnapshot, guildId, key), moduleEnabled);
+  const configuredBackupSchedule = settings.backups?.autoSchedule;
 
   return {
     status: guildEnabled === false || maintenanceMode === true ? 'disabled' : 'runtime_unknown',
@@ -51,6 +53,7 @@ export function projectProtectionStatus(settings = {}, controlSnapshot, guildId)
     raidProtectionEnabled: feature('raidDefense', settings.raid?.enabled !== false),
     linkScanningEnabled: feature('linkScanning'),
     backupsEnabled: feature('backups'),
+    backupsAutoSchedule: BACKUP_AUTO_SCHEDULES.has(configuredBackupSchedule) ? configuredBackupSchedule : 'off',
     trackingEnabled: feature('tracking'),
     verificationEnabled: feature('verification'),
     alertsEnabled: feature('alerts')

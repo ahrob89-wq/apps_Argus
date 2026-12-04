@@ -5,6 +5,7 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 import { landingCopy } from '../landingCopy.js';
 import ArgusMark from './ArgusMark.jsx';
+import LandingRaven from './LandingRaven.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const featureIcons = [ShieldAlert, Activity, Users, Link2, Database];
@@ -151,20 +152,7 @@ export default function LandingPage({ language, authenticated, onLanguageToggle,
             <p className="landing-promise">{copy.promise}</p>
           </div>
 
-          <aside className="landing-model" aria-label={copy.modelTitle}>
-            <div className="landing-model-heading">
-              <div><p>{copy.modelLabel}</p><h2>{copy.modelTitle}</h2></div>
-            </div>
-            <ul>
-              {copy.modelSteps.map((step, index) => (
-                <li key={step.title}>
-                  <span className="landing-step-number">0{index + 1}</span>
-                  <span><strong>{step.title}</strong><small>{step.description}</small></span>
-                </li>
-              ))}
-            </ul>
-            <p className="landing-model-footnote">{copy.modelFootnote}</p>
-          </aside>
+          <LandingRaven language={language} prefersReducedMotion={prefersReducedMotion} />
         </section>
 
         <section className="landing-features" id="features" aria-labelledby="features-title">

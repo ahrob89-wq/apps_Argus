@@ -247,6 +247,13 @@ Object.assign(translations.en, {
   linkTesterSummaryTitle: 'Live policy summary',
   linkTesterSummaryAdmins: 'Owner & Administrators are always exempt.',
   lockdownControls: 'Emergency lockdown',
+  backupAutoStatus: 'Automatic',
+  backupAutoDetails: {
+    daily: 'Automatic backups are scheduled every 24 hours.',
+    weekly: 'Automatic backups are scheduled every 7 days.',
+    monthly: 'Automatic backups are scheduled every 30 days.',
+    yearly: 'Automatic backups are scheduled every 365 days.'
+  },
   generatedAt: 'Last saved'
 });
 
@@ -459,5 +466,12 @@ Object.assign(translations.ar, {
   linkTesterSummaryTitle: 'ملخص القواعد الفعّال',
   linkTesterSummaryAdmins: 'مالك السيرفر والمديرون معفون دائمًا.',
   lockdownControls: 'الإغلاق الطارئ',
+  backupAutoStatus: 'تلقائي',
+  backupAutoDetails: {
+    daily: 'النسخ التلقائي مجدول كل 24 ساعة.',
+    weekly: 'النسخ التلقائي مجدول كل 7 أيام.',
+    monthly: 'النسخ التلقائي مجدول كل 30 يومًا.',
+    yearly: 'النسخ التلقائي مجدول كل 365 يومًا.'
+  },
   generatedAt: 'آخر حفظ'
 });

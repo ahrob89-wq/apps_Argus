@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Shield, Users } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -76,7 +77,7 @@ function TrackingActions({ entry, t, onAction, busy, feedback }) {
 
 function TrackingEntry({ entry, now, language, t, onAction, actionState, copiedId, onCopy }) {
   return (
-    <article className="tracking-entry">
+    <article className="tracking-entry smoked-glass-panel">
       <div className="tracking-entry-heading">
         <span className="tracking-entry-icon"><Users size={17} aria-hidden="true" /></span>
         <div className="tracking-entry-member">
@@ -238,7 +239,7 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
           <button className="mobile-menu icon-button" type="button" aria-label={mobileMenuOpen ? t.closeMenu : t.menu} aria-expanded={mobileMenuOpen} aria-controls="dashboard-sidebar" onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{t.tracking}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
@@ -257,7 +258,7 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
             </div>
           </div>
 
-          <form className="tracking-filters panel" onSubmit={onApplyFilters}>
+          <form className="tracking-filters panel smoked-glass-panel" onSubmit={onApplyFilters}>
             <div className="tracking-filter-title"><span className="tracking-filter-badge"><Filter size={15} aria-hidden="true" /></span><div><h2>{t.filters}</h2><p>{t.trackingFilterDescription}</p></div></div>
             <label><span>{t.minimumScore}</span><input type="number" inputMode="numeric" min="0" max="999999999" step="1" value={filterInput.minScore} onChange={(event) => setFilterInput((value) => ({ ...value, minScore: event.target.value }))} placeholder={t.anyScore} /></label>
             <label><span>{t.discordUserId}</span><input type="text" inputMode="numeric" dir="ltr" maxLength="24" pattern="[0-9]{1,24}" value={filterInput.userId} onChange={(event) => setFilterInput((value) => ({ ...value, userId: event.target.value.replace(/\D/g, '') }))} placeholder={t.userIdPlaceholder} /></label>

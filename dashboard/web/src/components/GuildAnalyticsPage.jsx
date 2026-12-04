@@ -31,6 +31,7 @@ import {
 import AppSidebar from './AppSidebar.jsx';
 import ArgusMark from './ArgusMark.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildOverview, runGuildSecurityAudit } from '../lib/api.js';
 import { formatDashboardChartDate, formatDashboardTimestamp } from '../lib/formatters.js';
@@ -388,7 +389,7 @@ function ServerVulnerabilityScanner({ audit, onRunAudit, busy, language, copy, t
   const grade = audit?.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B' : score >= 60 ? 'C' : 'F');
 
   return (
-    <article className="vulnerability-scanner-card">
+    <article className="vulnerability-scanner-card smoked-glass-panel analytics-glass-panel">
       <div className="scanner-card-header">
         <div className="scanner-card-header-info">
           <div className="scanner-card-icon-badge">
@@ -709,7 +710,7 @@ export default function GuildAnalyticsPage({
           <button className="mobile-menu icon-button" type="button" aria-label={mobileMenuOpen ? t.closeMenu : t.menu} aria-expanded={mobileMenuOpen} aria-controls="dashboard-sidebar" onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{t.analytics}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
@@ -883,7 +884,7 @@ export default function GuildAnalyticsPage({
               </section>
 
               {days ? (
-                <section className="panel analytics-pulse-panel">
+                <section className="panel analytics-pulse-panel smoked-glass-panel analytics-glass-panel">
                   <div className="analytics-panel-heading">
                     <div><h2>{copy.activityPulse}</h2><p>{copy.activityPulseDetail}</p></div>
                     <span className="analytics-day-count">{days.length}</span>
@@ -937,7 +938,7 @@ export default function GuildAnalyticsPage({
               )}
 
               <section className="analytics-bottom-grid">
-                <article className="panel analytics-events-panel">
+                <article className="panel analytics-events-panel smoked-glass-panel analytics-glass-panel">
                   <div className="analytics-panel-heading">
                     <div><h2>{copy.latestEvents}</h2><p>{copy.eventFeedDetail}</p></div>
                     <button className="text-link analytics-open-link" type="button" onClick={() => onNavigate(`/guilds/${guild.id}/events`)}>{copy.viewEvents}<ArrowUpRight size={14} aria-hidden="true" /></button>

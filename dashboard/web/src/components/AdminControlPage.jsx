@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowUpRight, Bot, ChevronDown, Layers, LogOut, Menu, RefreshCw, ScrollText, Server, Shield, SlidersHorizontal } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getAdminControl, saveAdminControl } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
@@ -166,7 +167,7 @@ export default function AdminControlPage({ section = 'overview', t, language, us
     <div className="main-column">
       <header className="topbar"><button className="mobile-menu icon-button" type="button" aria-label={t.menu} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
         <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{copy.siteAdministration}</span><span className="breadcrumb-separator">/</span><strong>{copy.siteControl}</strong><span className="breadcrumb-separator">/</span><strong>{sectionTitle}</strong></nav>
-        <div className="topbar-actions live-topbar-actions"><span className="live-user-name">{user?.globalName || user?.username}</span><div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={!ar} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={ar} onClick={() => onLanguageToggle('ar')}>عربي</button></div><ThemeToggle language={language} /><button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={t.signOut}><LogOut size={15} /></button></div>
+        <div className="topbar-actions live-topbar-actions"><UserProfileBadge user={user} /><div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={!ar} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={ar} onClick={() => onLanguageToggle('ar')}>عربي</button></div><ThemeToggle language={language} /><button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={t.signOut}><LogOut size={15} /></button></div>
       </header>
       <main className="page-content live-read-page">
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" />ARGUS ADMINISTRATION</div><h1>{sectionTitle}</h1><p>{section === 'overview' ? labels.overviewSubtitle : section === 'services' ? labels.servicesDescription : section === 'servers' ? labels.serverDescription : section === 'plans' ? labels.planDescription : section === 'planFeatures' ? (ar ? 'اختر لكل ميزة خطة واحدة فقط: مجانية أو مدفوعة.' : 'Assign each feature to Free or Paid; never both.') : labels.auditDescription}</p></div><div className="heading-actions"><button className="tracking-reset-button" type="button" onClick={() => setReload((v) => v + 1)} disabled={busy}><RefreshCw size={15} /> {labels.refresh}</button></div></div>

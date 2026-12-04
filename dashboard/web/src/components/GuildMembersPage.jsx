@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Filter, LogOut, Menu, RefreshCw, Search, ShieldAlert, ShieldCheck, UserRound, UsersRound, X } from 'lucide-react';
+import { Bot, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Copy, LogOut, Menu, MoreHorizontal, RefreshCw, Search, ShieldAlert, ShieldCheck, UserRound, UsersRound, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -15,6 +16,7 @@ const pageCopy = {
     all: 'Everyone', humans: 'People', bots: 'Bots', search: 'Search by name, username, or ID',
     clearSearch: 'Clear search', clearFilters: 'Reset filters',
     role: 'Filter by role', anyRole: 'Every role', limit: 'Members per page',
+    showMoreRoles: 'Show more', showFewerRoles: 'Show less',
     refresh: 'Refresh', loading: 'Loading Discord members…', retry: 'Retry',
     unavailable: 'Discord could not load the member list. Check the connection and try again.',
     denied: 'Manage Server permission is required to view server members.',
@@ -27,6 +29,7 @@ const pageCopy = {
     roleIds: 'Role IDs', copyId: 'Copy ID', copied: 'Copied to clipboard.',
     copyFailed: 'Could not copy the ID. Check clipboard access.',
     activeTimeout: 'Timeout active', searchLimit: 'Discord search returns up to 100 matching members.',
+    memberActions: 'Actions',
     kick: 'Kick', timeout: 'Timeout', release: 'Release timeout',
     actionReason: 'Reason (required)', timeoutDuration: 'Timeout duration',
     submitKick: 'Confirm kick', submitTimeout: 'Apply timeout',
@@ -54,6 +57,7 @@ const pageCopy = {
     all: 'الكل', humans: 'الأشخاص', bots: 'البوتات', search: 'ابحث بالاسم أو اسم المستخدم أو المعرّف',
     clearSearch: 'مسح البحث', clearFilters: 'إعادة تعيين الفلاتر',
     role: 'تصفية حسب الرتبة', anyRole: 'كل الرتب', limit: 'عدد الأعضاء في الصفحة',
+    showMoreRoles: 'إظهار المزيد', showFewerRoles: 'إظهار أقل',
     refresh: 'تحديث', loading: 'جارٍ تحميل أعضاء Discord…', retry: 'إعادة المحاولة',
     unavailable: 'تعذر تحميل قائمة الأعضاء من Discord. تحقق من الاتصال ثم أعد المحاولة.',
     denied: 'تحتاج إلى صلاحية إدارة السيرفر لعرض الأعضاء.',
@@ -66,6 +70,7 @@ const pageCopy = {
     roleIds: 'معرّفات الرتب', copyId: 'نسخ المعرّف', copied: 'تم نسخ المعرّف.',
     copyFailed: 'تعذر نسخ المعرّف. تحقق من صلاحية الحافظة.',
     activeTimeout: 'عليه عزل مؤقت', searchLimit: 'بحث Discord يعرض حتى 100 نتيجة مطابقة.',
+    memberActions: 'الإجراءات',
     kick: 'طرد', timeout: 'عزل مؤقت', release: 'إلغاء العزل',
     actionReason: 'السبب (مطلوب)', timeoutDuration: 'مدة العزل',
     submitKick: 'تأكيد الطرد', submitTimeout: 'تطبيق العزل',
@@ -99,13 +104,22 @@ function displayDate(value, language, fallback) {
 }
 
 function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, language, selectedAction, activeRoleId, onFilterRole, onSelectAction, onToggleWhitelist, onCopy, copiedId, busy, actionError, actionState, reason, setReason, durationHours, setDurationHours, onSubmitAction, onCancelAction }) {
+  const [rolesExpanded, setRolesExpanded] = useState(false);
   const timedOut = member.timedOutUntil && Date.parse(member.timedOutUntil) > Date.now();
   const selected = selectedAction?.memberId === member.id ? selectedAction.action : null;
   const actionTitle = selected === 'kick' ? copy.kick : selected === 'timeout' ? copy.timeout : copy.release;
+  const canManageWhitelist = !member.owner && capabilities.whitelist;
+  const canManageTimeout = !member.owner && member.id !== actorId && capabilities.moderate && (timedOut || !member.bot);
+  const canKick = !member.owner && member.id !== actorId && capabilities.kick;
+  const actionMenuRef = useRef(null);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanData, setScanData] = useState(null);
   const [scanError, setScanError] = useState(false);
+
+  const closeActionMenu = () => {
+    if (actionMenuRef.current) actionMenuRef.current.open = false;
+  };
 
   const toggleScan = async () => {
     if (scanOpen) {
@@ -127,7 +141,7 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
   };
 
   return (
-    <article className={`members-card${member.bot ? ' is-bot' : ''}${selected ? ' is-expanded' : ''}`} style={{ '--member-index': Math.min(index, 10) }}>
+    <article className={`members-card smoked-glass-panel${member.bot ? ' is-bot' : ''}${selected ? ' is-expanded' : ''}`} style={{ '--member-index': Math.min(index, 10) }}>
       <div className="members-card-main">
         <div className="members-avatar">
           {member.avatarUrl ? <img src={member.avatarUrl} alt="" loading="lazy" /> : <span>{member.displayName?.slice(0, 1) || '?'}</span>}
@@ -153,24 +167,38 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
             <Search size={13} aria-hidden="true" />
             {scanBusy ? copy.scanning : copy.scan}
           </button>
-          {!member.owner && capabilities.whitelist && (
-            <button
-              type="button"
-              className={`members-action-button whitelist${member.whitelisted ? ' is-whitelisted' : ''}`}
-              onClick={() => onToggleWhitelist(member)}
-              disabled={busy}
-            >
-              <ShieldCheck size={13} aria-hidden="true" />
-              {member.whitelisted ? copy.whitelistRemove : copy.whitelistAdd}
-            </button>
+          {(canManageWhitelist || canManageTimeout || canKick) && (
+            <details className="members-action-menu" ref={actionMenuRef}>
+              <summary aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>
+                <MoreHorizontal size={15} aria-hidden="true" />
+                <span>{copy.memberActions}</span>
+                <ChevronDown size={13} aria-hidden="true" />
+              </summary>
+              <div className="members-action-menu-list">
+                {canManageWhitelist && (
+                  <button type="button" className="members-menu-action whitelist" onClick={() => { closeActionMenu(); onToggleWhitelist(member); }} disabled={busy}>
+                    <ShieldCheck size={14} aria-hidden="true" />
+                    <span>{member.whitelisted ? copy.whitelistRemove : copy.whitelistAdd}</span>
+                  </button>
+                )}
+                {canManageTimeout && (
+                  <button type="button" className="members-menu-action timeout" onClick={() => { closeActionMenu(); onSelectAction(member, timedOut ? 'release' : 'timeout'); }} disabled={busy}>
+                    {timedOut ? <X size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />}
+                    <span>{timedOut ? copy.release : copy.timeout}</span>
+                  </button>
+                )}
+                {canKick && (
+                  <>
+                    {(canManageWhitelist || canManageTimeout) && <span className="members-menu-separator" role="separator" />}
+                    <button type="button" className="members-menu-action kick" onClick={() => { closeActionMenu(); onSelectAction(member, 'kick'); }} disabled={busy}>
+                      <UserRound size={14} aria-hidden="true" />
+                      <span>{copy.kick}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </details>
           )}
-          {!member.owner && member.id !== actorId && capabilities.moderate && (timedOut || !member.bot) && <button type="button" className="members-action-button timeout" onClick={() => onSelectAction(member, timedOut ? 'release' : 'timeout')} disabled={busy}>
-            {timedOut ? <X size={13} aria-hidden="true" /> : <Clock3 size={13} aria-hidden="true" />}
-            {timedOut ? copy.release : copy.timeout}
-          </button>}
-          {!member.owner && member.id !== actorId && capabilities.kick && <button type="button" className="members-action-button kick" onClick={() => onSelectAction(member, 'kick')} disabled={busy}>
-            <UserRound size={13} aria-hidden="true" />{copy.kick}
-          </button>}
         </div>
       </div>
 
@@ -186,7 +214,7 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
         <span className="members-roles-label"><ShieldAlert size={13} aria-hidden="true" />{copy.role}</span>
         {member.roles.length ? (
           <div className="members-role-list">
-            {member.roles.slice(0, 5).map((role) => (
+            {member.roles.slice(0, rolesExpanded ? member.roles.length : 2).map((role) => (
               <button
                 key={role.id}
                 type="button"
@@ -198,7 +226,16 @@ function MemberCard({ guildId, member, index = 0, actorId, capabilities, copy, l
                 {role.name}
               </button>
             ))}
-            {member.roles.length > 5 && <span className="members-role-more">+{member.roles.length - 5}</span>}
+            {member.roles.length > 2 && (
+              <button
+                type="button"
+                className="members-role-more"
+                aria-expanded={rolesExpanded}
+                onClick={() => setRolesExpanded((expanded) => !expanded)}
+              >
+                {rolesExpanded ? copy.showFewerRoles : `${copy.showMoreRoles} +${member.roles.length - 2}`}
+              </button>
+            )}
           </div>
         ) : <span className="members-no-roles">{copy.noRoles}</span>}
         {member.roles.length > 0 && (
@@ -280,7 +317,29 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
   const [copyFailed, setCopyFailed] = useState(false);
   const handledExpiry = useRef(false);
   const resultRef = useRef(null);
+  const pageRef = useRef(null);
   const cursor = pageCursors[pageCursors.length - 1] || null;
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      pageRef.current?.querySelectorAll('.members-action-menu[open]').forEach((menu) => {
+        if (!menu.contains(event.target)) menu.open = false;
+      });
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const menu = pageRef.current?.querySelector('.members-action-menu[open]');
+      if (!menu) return;
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -413,7 +472,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
   const showLoading = ['loading', 'refreshing'].includes(state);
 
   return (
-    <div className={`dashboard-shell${language === 'ar' ? ' rtl' : ''}${mobileMenuOpen ? ' mobile-nav-open' : ''}`}>
+    <div ref={pageRef} className={`dashboard-shell${language === 'ar' ? ' rtl' : ''}${mobileMenuOpen ? ' mobile-nav-open' : ''}`}>
       <AppSidebar t={t} guild={guild} user={user} siteAdmin={siteAdmin} selectedPage="members" mobileMenuOpen={mobileMenuOpen} onCloseMobileMenu={() => setMobileMenuOpen(false)} onNavigate={(path) => { setMobileMenuOpen(false); onNavigate(path); }} onSwitchServer={() => { setMobileMenuOpen(false); onSwitchServer(); }} onSignOut={onSignOut} authBusy={authBusy} />
       {mobileMenuOpen && <button type="button" className="mobile-nav-backdrop" aria-label={t.closeMenu} onClick={() => setMobileMenuOpen(false)} />}
       <div className="main-column">
@@ -421,7 +480,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
           <button className="mobile-menu icon-button" type="button" aria-label={mobileMenuOpen ? t.closeMenu : t.menu} aria-expanded={mobileMenuOpen} aria-controls="dashboard-sidebar" onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{copy.breadcrumb}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
@@ -434,9 +493,9 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
             <div className="heading-actions"><span className="connection-badge"><UsersRound size={14} aria-hidden="true" />{Number.isInteger(result?.totalMembers) ? result.totalMembers.toLocaleString(language === 'ar' ? 'ar' : 'en') : '—'}</span><button className="refresh-button members-refresh" type="button" onClick={() => setRefreshToken((value) => value + 1)} disabled={showLoading}><RefreshCw size={14} aria-hidden="true" /><span>{copy.refresh}</span></button></div>
           </div>
 
-          <div className="members-toolbar panel">
+          <div className="members-toolbar panel smoked-glass-panel">
             <div className="members-toolbar-top">
-              <div className="members-tabs" role="tablist" aria-label={copy.listLabel}>
+              <div className="members-tabs" role="tablist" aria-label={copy.listLabel} data-active={type}>
                 {['all', 'humans', 'bots'].map((value) => <button key={value} type="button" role="tab" aria-selected={type === value} className={type === value ? 'selected' : ''} onClick={() => { setType(value); resetPagination(); }}><span>{value === 'all' ? <UsersRound size={15} /> : value === 'bots' ? <Bot size={15} /> : <UserRound size={15} />}</span>{copy[value]}</button>)}
               </div>
               {(type !== 'all' || search || roleId) && (
@@ -451,10 +510,10 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
               )}
             </div>
             <form className="members-filters" onSubmit={onSearch}>
-              <label className="members-search">
-                <span className="sr-only">{copy.search}</span>
+              <div className="members-search">
+                <label className="sr-only" htmlFor="members-search-input">{copy.search}</label>
                 <Search size={15} aria-hidden="true" />
-                <input type="search" value={searchInput} maxLength={80} placeholder={copy.search} onChange={(event) => setSearchInput(event.target.value)} />
+                <input id="members-search-input" type="search" value={searchInput} maxLength={80} placeholder={copy.search} onChange={(event) => setSearchInput(event.target.value)} />
                 {searchInput && (
                   <button
                     type="button"
@@ -465,10 +524,10 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
                     <X size={13} aria-hidden="true" />
                   </button>
                 )}
-                <button type="submit" className="members-search-submit" aria-label={copy.search}><Filter size={14} /></button>
-              </label>
+              </div>
               <label><span className="sr-only">{copy.role}</span><select aria-label={copy.role} value={roleId} onChange={(event) => { setRoleId(event.target.value); resetPagination(); }}><option value="">{copy.anyRole}</option>{availableRoles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
               <label><span className="sr-only">{copy.limit}</span><select aria-label={copy.limit} value={limit} onChange={(event) => { setLimit(Number(event.target.value)); resetPagination(); }}>{PAGE_LIMITS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+              <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
             </form>
           </div>
 

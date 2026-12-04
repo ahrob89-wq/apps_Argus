@@ -36,7 +36,18 @@ assert.equal(enabled.antiNukeEnabled, true);
 assert.equal(enabled.raidProtectionEnabled, true);
 assert.equal(enabled.linkScanningEnabled, true);
 assert.equal(enabled.backupsEnabled, true);
+assert.equal(enabled.backupsAutoSchedule, 'off');
 assert.equal(enabled.trackingEnabled, false);
+
+const scheduledBackups = projectProtectionStatus({
+  backups: { autoSchedule: 'weekly' }
+}, enabledSnapshot, '123');
+assert.equal(scheduledBackups.backupsAutoSchedule, 'weekly');
+
+const invalidBackupSchedule = projectProtectionStatus({
+  backups: { autoSchedule: 'hourly' }
+}, enabledSnapshot, '123');
+assert.equal(invalidBackupSchedule.backupsAutoSchedule, 'off');
 
 const disabledGuild = projectProtectionStatus({}, {
   ...enabledSnapshot,

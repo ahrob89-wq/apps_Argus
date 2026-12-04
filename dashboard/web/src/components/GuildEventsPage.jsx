@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Calendar, Check, Clock3, Copy, Filter, LogOut, Menu, RotateCcw, Search, Shield, ShieldAlert, SlidersHorizontal } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildEvents } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
@@ -61,7 +62,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
   const [state, setState] = useState('loading');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('event'));
   const [copiedId, setCopiedId] = useState(false);
   const handledExpiry = useRef(false);
 
@@ -108,13 +109,13 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
 
   useEffect(() => {
     if (!items.length) {
-      setSelectedId(null);
+      if (state === 'ready') setSelectedId(null);
       return;
     }
     if (!selectedId || !items.some((item) => item.id === selectedId)) {
       setSelectedId(items[0].id);
     }
-  }, [items, selectedId]);
+  }, [items, selectedId, state]);
 
   const selectedEvent = useMemo(
     () => items.find((item) => item.id === selectedId) || items[0] || null,
@@ -193,7 +194,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
           <button className="mobile-menu icon-button" type="button" aria-label={mobileMenuOpen ? t.closeMenu : t.menu} aria-expanded={mobileMenuOpen} aria-controls="dashboard-sidebar" onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{t.events}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
@@ -206,7 +207,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
             <div className="heading-actions"><span className="connection-badge"><span className="status-indicator muted" />{language === 'ar' ? 'تحديث تلقائي كل 30 ثانية' : 'Auto-updates every 30 seconds'}</span></div>
           </div>
 
-          <form className="events-command-bar panel" onSubmit={applyFilters}>
+          <form className="events-command-bar panel smoked-glass-panel" onSubmit={applyFilters}>
             <div className="events-command-row">
               <div className="events-severity-pills" role="group" aria-label={t.severityFilter}>
                 <button type="button" className={`events-sev-pill${filters.severity === '' ? ' is-active' : ''}`} onClick={() => selectSeverityQuick('')}>
@@ -291,13 +292,13 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
           {state === 'loading-page' && <p className="live-stale-state" role="status">{t.loadingEventPage}</p>}
           {state === 'error' && <div className="live-error-state" role="alert"><p>{t.eventsUnavailable}</p><button className="tracking-reset-button" type="button" onClick={() => setRefreshToken((value) => value + 1)}>{t.retry}</button></div>}
           {state === 'page-error' && <div className="live-error-state" role="alert"><p>{t.eventPageUnavailable}</p><button className="tracking-reset-button" type="button" onClick={() => setRefreshToken((value) => value + 1)}>{t.retry}</button></div>}
-          {state === 'denied' && <div className="tracking-empty panel" role="alert"><Shield size={20} aria-hidden="true" /><h2>{t.eventsDeniedTitle}</h2><p>{t.eventsDeniedDescription}</p><button className="tracking-reset-button" type="button" onClick={() => onNavigate('/guilds')}>{t.switchServer}</button></div>}
+          {state === 'denied' && <div className="tracking-empty panel smoked-glass-panel" role="alert"><Shield size={20} aria-hidden="true" /><h2>{t.eventsDeniedTitle}</h2><p>{t.eventsDeniedDescription}</p><button className="tracking-reset-button" type="button" onClick={() => onNavigate('/guilds')}>{t.switchServer}</button></div>}
 
-          {state === 'ready' && items.length === 0 && <div className="tracking-empty panel"><Clock3 size={20} aria-hidden="true" /><h2>{t.noEventsFound}</h2><p>{hasActiveFilters ? t.noEventsMatch : t.noSecurityEvents}</p><button className="tracking-reset-button" type="button" onClick={resetFilters}>{t.resetFilters}</button></div>}
+          {state === 'ready' && items.length === 0 && <div className="tracking-empty panel smoked-glass-panel"><Clock3 size={20} aria-hidden="true" /><h2>{t.noEventsFound}</h2><p>{hasActiveFilters ? t.noEventsMatch : t.noSecurityEvents}</p><button className="tracking-reset-button" type="button" onClick={resetFilters}>{t.resetFilters}</button></div>}
 
           {result && items.length > 0 && (
             <section className="events-audit-workspace" aria-labelledby="security-events-heading">
-              <div className="events-timeline-column panel">
+              <div className="events-timeline-column panel smoked-glass-panel">
                 <div className="events-column-header">
                   <div>
                     <h2 id="security-events-heading">{t.eventLog}</h2>
@@ -333,7 +334,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
               </div>
 
               {selectedEvent && selectedMeta && (
-                <aside className="events-inspector-pane panel" aria-label={copy.eventDetails}>
+                <aside className="events-inspector-pane panel smoked-glass-panel" aria-label={copy.eventDetails}>
                   <div className={`events-inspector-banner ${selectedMeta.toneClass}`}>
                     <span className={`events-inspector-icon ${selectedMeta.toneClass}`}>
                       <selectedMeta.Icon size={20} strokeWidth={2} aria-hidden="true" />

@@ -1,18 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Archive, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Archive, ArrowUpRight, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getCachedGuildOverview, getGuildOverview } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
 const SecurityActivityChart = lazy(() => import('./SecurityActivityChart.jsx'));
 const SeverityBreakdownChart = lazy(() => import('./SeverityBreakdownChart.jsx'));
+const BACKUP_AUTO_SCHEDULES = ['daily', 'weekly', 'monthly', 'yearly'];
 
 function statusText(status, t) {
   if (status === true || status === 'connected' || status === 'available') return t.connected;
   if (status === false || status === 'disabled') return t.disabled;
   if (status === 'enabled') return t.enabled;
+  if (status === 'auto_scheduled') return t.backupAutoStatus;
   if (status === 'on_demand') return t.onDemand;
   if (status === 'unavailable') return t.unavailable;
   if (status === 'checking') return t.connecting;
@@ -20,7 +23,7 @@ function statusText(status, t) {
 }
 
 function statusTone(status) {
-  if (status === true || status === 'connected' || status === 'available' || status === 'enabled') return 'green';
+  if (status === true || status === 'connected' || status === 'available' || status === 'enabled' || status === 'auto_scheduled') return 'green';
   if (status === false || status === 'disabled' || status === 'unavailable') return 'amber';
   if (status === 'on_demand') return 'blue';
   return 'blue';
@@ -87,21 +90,26 @@ function ProtectionPanel({ protection, botStatus, t }) {
     ? 'disabled'
     : botStatus === 'offline' ? 'unavailable' : botStatus === 'online' ? 'enabled' : 'runtime_unknown';
   const backupStatus = featureStatus(protection?.backupsEnabled, protection, botStatus);
+  const backupSchedule = protection?.backupsAutoSchedule;
+  const hasAutomaticBackups = backupStatus === 'enabled' && BACKUP_AUTO_SCHEDULES.includes(backupSchedule);
+  const backupDetail = hasAutomaticBackups
+    ? t.backupAutoDetails[backupSchedule]
+    : featureDetail(protection?.backupsEnabled, protection, botStatus, t.backupDetail, t);
   return (
     <section className="panel posture-panel live-posture-panel" aria-labelledby="live-posture-heading">
-      <div className="panel-heading"><div><h2 id="live-posture-heading">{t.posture}</h2><p>{t.protection}</p></div><ShieldAlert size={17} className="live-panel-icon" aria-hidden="true" /></div>
+      <div className="panel-heading"><div><h2 id="live-posture-heading">{t.posture}</h2><p>{t.protection}</p></div></div>
       <ul className="posture-list">
         <StatusRow icon={Activity} label={t.argusServerStatus} detail={featureDetail(protection?.guildEnabled, protection, botStatus, t.serverEnabledDetail, t)} status={serverStatus} t={t} />
         <StatusRow icon={ShieldAlert} label={t.antiNukeStatus} detail={featureDetail(protection?.antiNukeEnabled, protection, botStatus, t.antinukeDetail, t)} status={featureStatus(protection?.antiNukeEnabled, protection, botStatus)} t={t} />
         <StatusRow icon={Gauge} label={t.raidStatus} detail={featureDetail(protection?.raidProtectionEnabled, protection, botStatus, t.raidDetail, t)} status={featureStatus(protection?.raidProtectionEnabled, protection, botStatus)} t={t} />
         <StatusRow icon={Link2} label={t.linkScanningStatus} detail={featureDetail(protection?.linkScanningEnabled, protection, botStatus, t.linkScanningDetail, t)} status={featureStatus(protection?.linkScanningEnabled, protection, botStatus)} t={t} />
-        <StatusRow icon={Archive} label={t.backupStatus} detail={featureDetail(protection?.backupsEnabled, protection, botStatus, t.backupDetail, t)} status={backupStatus === 'enabled' ? 'on_demand' : backupStatus} t={t} />
+        <StatusRow icon={Archive} label={t.backupStatus} detail={backupDetail} status={hasAutomaticBackups ? 'auto_scheduled' : backupStatus === 'enabled' ? 'on_demand' : backupStatus} t={t} />
       </ul>
     </section>
   );
 }
 
-function RecentEvent({ event, language, t }) {
+function RecentEvent({ event, language, t, onOpen, viewLabel }) {
   const severity = event.severity === 'critical' ? 'urgent' : event.severity === 'warning' ? 'review' : 'info';
   const Icon = severity === 'urgent' ? AlertTriangle : severity === 'review' ? ShieldAlert : Check;
   const severityLabel = event.severity === 'critical' ? t.critical : event.severity === 'warning' ? t.warning : t.severityInfo;
@@ -114,6 +122,10 @@ function RecentEvent({ event, language, t }) {
         <div><h3>{type}</h3><span className={`event-tag ${severity}`}>{severityLabel}</span></div>
         <p title={event.summary}>{event.summary}</p>
       </div>
+      <button className="live-event-action" type="button" onClick={() => onOpen(event.id)} aria-label={`${viewLabel}: ${type}`}>
+        <span>{viewLabel}</span>
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </button>
     </li>
   );
 }
@@ -198,7 +210,7 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           <button className="mobile-menu icon-button" type="button" aria-label={mobileMenuOpen ? t.closeMenu : t.menu} aria-expanded={mobileMenuOpen} aria-controls="dashboard-sidebar" onClick={() => setMobileMenuOpen((open) => !open)}><Menu size={20} /></button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{t.overview}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
@@ -263,7 +275,20 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
 
                 <section className="panel events-panel live-events-panel" aria-labelledby="live-events-heading">
                   <div className="panel-heading"><div><h2 id="live-events-heading">{t.recentEvents}</h2><p>{t.eventsUtc}</p></div><span className="live-event-count">{recentEvents.length}</span></div>
-                  {recentEvents.length ? <ol className="event-list">{recentEvents.map((event) => <RecentEvent key={event.id} event={event} language={language} t={t} />)}</ol> : <p className="live-empty-events">{t.noEvents}</p>}
+                  {recentEvents.length ? (
+                    <ol className="event-list">
+                      {recentEvents.map((event) => (
+                        <RecentEvent
+                          key={event.id}
+                          event={event}
+                          language={language}
+                          t={t}
+                          viewLabel={language === 'ar' ? 'عرض الحدث' : 'View event'}
+                          onOpen={(eventId) => onNavigate(`/guilds/${guild.id}/events?event=${encodeURIComponent(eventId)}`)}
+                        />
+                      ))}
+                    </ol>
+                  ) : <p className="live-empty-events">{t.noEvents}</p>}
                 </section>
               </div>
               {overview.activity?.available !== true && <p className="live-activity-note"><span><Gauge size={15} aria-hidden="true" /></span><span><strong>{t.activityUnavailable}</strong><small>{t.activityUnavailableDetail}</small></span></p>}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, LockKeyhole, LogOut, Menu, Plus, RefreshCw, RotateCcw, Save, Search, Shield, Sparkles, Trash2, Users, UserRound, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import UserProfileBadge from './UserProfileBadge.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { getGuildAccessPolicy, getGuildMembers, postGuildAction } from '../lib/api.js';
 import './GuildPermissionsPage.css';
@@ -419,7 +420,7 @@ export default function GuildPermissionsPage({
           </button>
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{copy.breadcrumb}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
-            <span className="live-user-name">{user?.globalName || user?.username}</span>
+            <UserProfileBadge user={user} />
             <div className="language-toggle" role="group" aria-label={t.language}>
               <button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button>
               <button type="button" aria-pressed={isArabic} onClick={() => onLanguageToggle('ar')}>عربي</button>
