@@ -3,9 +3,10 @@ import { Archive, Ban, BellRing, Check, CheckCircle2, CircleAlert, Copy, Eye, Fo
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
+import MemberSearchAutocomplete from './MemberSearchAutocomplete.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
-import { getGuildBackups, getGuildSettings, postGuildAction } from '../lib/api.js';
+import { getGuildBackups, getGuildSettings, postGuildAction, resolveGuildMembers } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
 const BACKUP_LIMITS = [25, 50, 100];
@@ -998,7 +999,7 @@ function BackupsContent({
 
         <div className="backup-tech-meta">
           <span>{t.schemaVersion}: <strong>v{Number.isSafeInteger(backup.schemaVersion) ? backup.schemaVersion : t.notAvailable}</strong></span>
-          <span>{t.createdBy}: <code dir="ltr">{backup.createdBy || t.notAvailable}</code></span>
+          <span>{t.createdBy}: <span title={backup.createdBy || ''}>{backup.createdByName || <code dir="ltr">{backup.createdBy || t.notAvailable}</code>}</span></span>
         </div>
 
         {isGuildOwner && <div className="backup-card-actions">
@@ -1191,14 +1192,30 @@ function LinkRuleListEditor({
   );
 }
 
-function AllowedUsersEditor({ userIds, canManageSettings, busy, resetSignal, onChange, t }) {
+function AllowedUsersEditor({ guildId, userIds, canManageSettings, busy, resetSignal, onChange, t }) {
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
+  const [profiles, setProfiles] = useState({});
+  const isArabic = /[\u0600-\u06FF]/.test(t.linkPolicyAddUserBtn || '');
 
   useEffect(() => {
     setInput('');
     setError('');
   }, [resetSignal]);
+
+  useEffect(() => {
+    if (!guildId || !Array.isArray(userIds) || userIds.length === 0) return undefined;
+    const missing = userIds.filter((id) => /^\d{17,20}$/.test(id) && !profiles[id]);
+    if (missing.length === 0) return undefined;
+    const controller = new AbortController();
+    resolveGuildMembers(guildId, missing, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted || !res?.profiles) return;
+        setProfiles((current) => ({ ...current, ...res.profiles }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [guildId, profiles, userIds]);
 
   const addUserIds = (rawText) => {
     const tokens = String(rawText || '')
@@ -1218,26 +1235,32 @@ function AllowedUsersEditor({ userIds, canManageSettings, busy, resetSignal, onC
     setInput('');
   };
 
+  const handleSelectMember = (member) => {
+    if (!member?.id) return;
+    setProfiles((current) => ({ ...current, [member.id]: member }));
+    const next = [...new Set([...userIds, member.id])].slice(0, 100);
+    onChange(next);
+    setError('');
+    setInput('');
+  };
+
   return (
     <div className="link-policy-whitelist">
       <div className="link-policy-whitelist-input-row">
-        <input
-          type="text"
-          dir="ltr"
+        <MemberSearchAutocomplete
+          guildId={guildId}
           value={input}
           disabled={!canManageSettings || busy || userIds.length >= 100}
-          placeholder={t.linkPolicyAddUserPlaceholder}
-          aria-label={t.linkPolicyUserExceptions}
-          onChange={(event) => {
-            setInput(event.target.value);
+          excludeIds={userIds}
+          language={isArabic ? 'ar' : 'en'}
+          placeholder={isArabic ? 'ابحث باسم العضو أو اسمه العام أو ألصق المعرّف…' : 'Search by name, @username, or paste user IDs…'}
+          ariaLabel={t.linkPolicyUserExceptions}
+          onChange={(nextValue) => {
+            setInput(nextValue);
             if (error) setError('');
           }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              addUserIds(input);
-            }
-          }}
+          onSelect={handleSelectMember}
+          onSubmitRaw={addUserIds}
         />
         <button
           type="button"
@@ -1253,23 +1276,31 @@ function AllowedUsersEditor({ userIds, canManageSettings, busy, resetSignal, onC
       <div className={`link-policy-whitelist-list-wrap${userIds.length === 0 ? ' is-empty' : ''}`}>
         {userIds.length > 0 ? (
           <div className="link-policy-chip-list">
-            {userIds.map((id) => (
-              <span key={id} className="link-policy-chip">
-                <Users size={13} aria-hidden="true" />
-                <span className="link-policy-chip-text" dir="ltr">{id}</span>
-                {canManageSettings && (
-                  <button
-                    type="button"
-                    className="link-policy-chip-remove"
-                    disabled={busy}
-                    aria-label={`${t.linkPolicyRemoveUser}: ${id}`}
-                    onClick={() => onChange(userIds.filter((item) => item !== id))}
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                )}
-              </span>
-            ))}
+            {userIds.map((id) => {
+              const profile = profiles[id];
+              const label = profile?.displayName || profile?.globalName || profile?.username;
+              return (
+                <span key={id} className="link-policy-chip" title={id}>
+                  {profile?.avatarUrl ? (
+                    <img src={profile.avatarUrl} alt="" className="link-policy-chip-avatar" loading="lazy" />
+                  ) : (
+                    <Users size={13} aria-hidden="true" />
+                  )}
+                  <span className="link-policy-chip-text" dir={label ? 'auto' : 'ltr'}>{label || id}</span>
+                  {canManageSettings && (
+                    <button
+                      type="button"
+                      className="link-policy-chip-remove"
+                      disabled={busy}
+                      aria-label={`${t.linkPolicyRemoveUser}: ${label || id}`}
+                      onClick={() => onChange(userIds.filter((item) => item !== id))}
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
           </div>
         ) : (
           <p className="link-policy-whitelist-empty">{t.linkPolicyNoAllowedUsers}</p>
@@ -1695,6 +1726,7 @@ function LinkPolicyContent({
 
                 <SettingField label={t.linkPolicyUserExceptions} description={t.linkPolicyUserExceptionsHelp} help={t.linkPolicyUserExceptionsHelp} t={t}>
                   <AllowedUsersEditor
+                    guildId={data?.guild?.id}
                     userIds={draft.allowedUserIds}
                     canManageSettings={canManageSettings}
                     busy={busy}

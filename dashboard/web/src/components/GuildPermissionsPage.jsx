@@ -5,6 +5,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { getGuildAccessPolicy, getGuildMembers, postGuildAction } from '../lib/api.js';
+import { useSmartMemberSearch } from '../lib/smartSearch.js';
 import './GuildPermissionsPage.css';
 
 const PAGE_PERMISSIONS = [
@@ -266,6 +267,34 @@ export default function GuildPermissionsPage({
     void loadPolicy(controller.signal);
     return () => controller.abort();
   }, [loadPolicy]);
+
+  const { results: smartMatches, loading: smartSearching } = useSmartMemberSearch({
+    guildId: guild.id,
+    query: memberQuery,
+    limit: 25,
+    debounceMs: 340,
+    enabled: pageState === 'ready' && Boolean(memberQuery.trim())
+  });
+
+  useEffect(() => {
+    const query = memberQuery.trim();
+    if (!query) {
+      setMemberSearch('');
+      setMemberMatches([]);
+      setSearching(false);
+      return;
+    }
+    setMemberSearch(query);
+    setSearching(smartSearching);
+    setMemberMatches(smartMatches);
+    if (smartMatches.length > 0) {
+      setMembers((current) => {
+        const merged = new Map(current.map((member) => [member.id, member]));
+        for (const member of smartMatches) merged.set(member.id, member);
+        return [...merged.values()];
+      });
+    }
+  }, [memberQuery, smartMatches, smartSearching]);
 
   const onSearchMembers = async (event) => {
     event.preventDefault();

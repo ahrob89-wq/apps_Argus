@@ -14,6 +14,7 @@ import { createDashboardReadService, DashboardReadError } from './services/dashb
 import { invalidateDashboardReadCache } from './services/dashboardRead.js';
 import { supabase } from './services/supabase.js';
 import { askGeminiAssistant } from './services/geminiAssistant.js';
+import { createMemberResolver } from './services/discordMemberResolver.js';
 
 const CONTROL_FEATURES = ['antiNuke', 'raidDefense', 'tracking', 'linkScanning', 'verification', 'backups', 'alerts'];
 const DASHBOARD_PERMISSION_KEYS = [
@@ -56,9 +57,15 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     disableRequestLogging: true
   });
 
+  const memberResolver = createMemberResolver({
+    getBridgeUrl: () => app.dashboardActionBridgeUrl,
+    bridgeSecret: config.dashboardActionBridge.secret,
+    enabled: config.dashboardActionBridge.enabled
+  });
   app.decorate('dashboardRead', createDashboardReadService({
     getSession: authService.getSession,
-    resolveAuthorizedGuild: authService.resolveAuthorizedGuild
+    resolveAuthorizedGuild: authService.resolveAuthorizedGuild,
+    resolveUsers: memberResolver.resolveGuildUsers
   }));
   app.decorate('botHeartbeat', createBotHeartbeatTracker(config.dashboardBotHeartbeat));
   app.decorate('botControlDelivery', createBotControlDeliveryTracker(config.dashboardBotHeartbeat));
@@ -549,6 +556,39 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       sessionId: authService.getSessionIdFromRequest(request),
       guildId: request.params?.guildId
     });
+  });
+
+  app.get('/api/v1/guilds/:guildId/members/resolve', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    reply.header('cache-control', 'private, max-age=30');
+    reply.header('vary', 'cookie');
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) {
+      return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    }
+    const guildId = request.params?.guildId;
+    if (!/^\d{17,20}$/.test(guildId || '')) {
+      return reply.code(400).send({ error: { code: 'INVALID_GUILD_ID', message: 'A valid server ID is required.' } });
+    }
+    const rawIds = typeof request.query?.ids === 'string' ? request.query.ids : '';
+    const ids = [...new Set(rawIds.split(',').map((s) => s.trim()).filter((s) => /^\d{17,20}$/.test(s)))].slice(0, 50);
+    if (ids.length === 0) return { profiles: {} };
+
+    try {
+      const guild = await authService.resolveAuthorizedGuild(sessionId, guildId, 'overview-view');
+      if (!guild) {
+        return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot access this server.' } });
+      }
+      const profiles = await memberResolver.resolveGuildUsers(guildId, session.user.id, ids);
+      return { profiles };
+    } catch (error) {
+      if (error?.name === 'DiscordSessionExpiredError') {
+        return reply.code(401).send({ error: { code: 'SESSION_EXPIRED', message: 'Sign in with Discord again.' } });
+      }
+      return { profiles: {} };
+    }
   });
 
   app.get('/api/v1/guilds/:guildId/members', {

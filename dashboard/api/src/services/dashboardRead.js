@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js';
 import { projectProtectionStatus } from './protectionStatus.js';
+import { extractMentionIds, replaceMentionsWithNames } from './discordMemberResolver.js';
 
 const DISCORD_SNOWFLAKE = /^\d{1,24}$/;
 const DEFAULT_PAGE = 1;
@@ -360,10 +361,29 @@ export function createDashboardReadService({
   supabaseClient = supabase,
   getSession,
   resolveAuthorizedGuild,
+  resolveUsers = null,
   now = Date.now
 }) {
   if (typeof getSession !== 'function' || typeof resolveAuthorizedGuild !== 'function') {
     throw new TypeError('Dashboard reads require server-side session and guild authorization functions.');
+  }
+
+  async function resolveProfiles(sessionId, guildId, ids) {
+    if (typeof resolveUsers !== 'function' || !Array.isArray(ids) || ids.length === 0) return {};
+    const actorId = getSession(sessionId)?.user?.id;
+    if (!actorId) return {};
+    return resolveUsers(guildId, actorId, ids).catch(() => ({}));
+  }
+
+  async function resolveEventSummaries(sessionId, guildId, events) {
+    if (!Array.isArray(events) || events.length === 0) return events;
+    const mentionIds = events.flatMap((event) => extractMentionIds(event?.summary));
+    if (mentionIds.length === 0) return events;
+    const profiles = await resolveProfiles(sessionId, guildId, mentionIds);
+    return events.map((event) => ({
+      ...event,
+      summary: replaceMentionsWithNames(event.summary, profiles)
+    }));
   }
 
   async function getAuthorizedGuild(sessionId, requestedGuildId, permission = 'overview-view') {
@@ -410,7 +430,11 @@ export function createDashboardReadService({
     if (filters.type) readQuery = readQuery.eq('type', filters.type);
     if (filters.from) readQuery = readQuery.gte('created_at', filters.from);
     if (filters.to) readQuery = readQuery.lte('created_at', filters.to);
-    return readPage(readQuery, pagination, projectSecurityEvent, guild.id);
+    const pageResult = await readPage(readQuery, pagination, projectSecurityEvent, guild.id);
+    return {
+      ...pageResult,
+      items: await resolveEventSummaries(sessionId, guild.id, pageResult.items)
+    };
   }
 
   async function listActiveTracking({ sessionId, guildId, query = {} }) {
@@ -428,7 +452,16 @@ export function createDashboardReadService({
       .order('id', { ascending: false });
     if (filters.minScore !== undefined) readQuery = readQuery.gte('score', filters.minScore);
     if (filters.userId) readQuery = readQuery.eq('user_id', filters.userId);
-    return readPage(readQuery, pagination, projectTrackingRecord, guild.id);
+    const pageResult = await readPage(readQuery, pagination, projectTrackingRecord, guild.id);
+    const userIds = pageResult.items.map((item) => item.userId).filter(Boolean);
+    const profiles = await resolveProfiles(sessionId, guild.id, userIds);
+    return {
+      ...pageResult,
+      items: pageResult.items.map((item) => ({
+        ...item,
+        member: profiles[item.userId] || null
+      }))
+    };
   }
 
   async function getOverview({ sessionId, guildId }) {
@@ -551,7 +584,8 @@ export function createDashboardReadService({
       }
 
       const activityResults = Array.from(dayBuckets.values());
-      const events = eventsResult.data.map((row) => projectSecurityEvent(row, guild.id));
+      const rawEvents = eventsResult.data.map((row) => projectSecurityEvent(row, guild.id));
+      const events = await resolveEventSummaries(sessionId, guild.id, rawEvents);
       const settings = settingsResult.data?.settings && typeof settingsResult.data.settings === 'object'
         ? settingsResult.data.settings
         : {};
@@ -622,7 +656,19 @@ export function createDashboardReadService({
       .eq('guild_id', guild.id)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false });
-    return readPage(readQuery, pagination, projectBackup, guild.id);
+    const pageResult = await readPage(readQuery, pagination, projectBackup, guild.id);
+    const creatorIds = pageResult.items
+      .map((item) => item.createdBy)
+      .filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id));
+    const profiles = await resolveProfiles(sessionId, guild.id, creatorIds);
+    return {
+      ...pageResult,
+      items: pageResult.items.map((item) => {
+        const profile = profiles[item.createdBy];
+        const createdByName = profile ? (profile.displayName || profile.globalName || profile.username) : null;
+        return createdByName ? { ...item, createdByName } : item;
+      })
+    };
   }
 
   async function inspectGuildMember({ sessionId, guildId, userId }) {
@@ -692,13 +738,13 @@ export function createDashboardReadService({
         : { active: false },
       eventsCount: events.length,
       warningOrCriticalCount: warningOrCritical,
-      recentEvents: events.slice(0, 5).map((row) => ({
+      recentEvents: await resolveEventSummaries(sessionId, guild.id, events.slice(0, 5).map((row) => ({
         id: row.id,
         type: row.type,
         severity: row.severity,
         summary: row.summary,
         createdAt: row.created_at
-      })),
+      }))),
       riskScore,
       riskLevel
     };

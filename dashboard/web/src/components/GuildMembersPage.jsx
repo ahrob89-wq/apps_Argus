@@ -7,6 +7,7 @@ import { showRavenToast } from './RavenToast.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildMembers, inspectGuildMember, postGuildAction } from '../lib/api.js';
+import { useDebouncedValue } from '../lib/smartSearch.js';
 
 const PAGE_LIMITS = [25, 50, 100];
 
@@ -301,6 +302,7 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
   const [roleId, setRoleId] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const debouncedSearchInput = useDebouncedValue(searchInput, 350);
   const [limit, setLimit] = useState(25);
   const [pageCursors, setPageCursors] = useState([null]);
   const [result, setResult] = useState(null);
@@ -367,6 +369,18 @@ export default function GuildMembersPage({ t, language, guild, user, siteAdmin, 
     });
     return () => controller.abort();
   }, [cursor, guild.id, limit, onSessionExpired, refreshToken, roleId, search, type]);
+
+  useEffect(() => {
+    const trimmed = debouncedSearchInput.trim();
+    if (trimmed === search) return;
+    setPageCursors([null]);
+    resultRef.current = null;
+    setResult(null);
+    setErrorCode('');
+    setSelectedAction(null);
+    setActionState(null);
+    setSearch(trimmed);
+  }, [debouncedSearchInput, search]);
 
   const resetPagination = () => {
     setPageCursors([null]);

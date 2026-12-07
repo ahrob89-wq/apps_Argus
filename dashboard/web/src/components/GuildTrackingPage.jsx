@@ -6,6 +6,7 @@ import UserProfileBadge from './UserProfileBadge.jsx';
 import { showRavenToast } from './RavenToast.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
+import MemberSearchAutocomplete from './MemberSearchAutocomplete.jsx';
 import { getGuildTracking, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
@@ -76,12 +77,30 @@ function TrackingActions({ entry, t, onAction, busy, feedback }) {
 }
 
 function TrackingEntry({ entry, now, language, t, onAction, actionState, copiedId, onCopy }) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const displayName = entry.member?.displayName || entry.member?.globalName || entry.member?.username || null;
+  const username = entry.member?.username || null;
+  const avatarUrl = !avatarFailed ? entry.member?.avatarUrl : null;
+
   return (
     <article className="tracking-entry smoked-glass-panel">
       <div className="tracking-entry-heading">
-        <span className="tracking-entry-icon"><Users size={17} aria-hidden="true" /></span>
+        <span className="tracking-entry-icon tracking-entry-avatar">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" loading="lazy" onError={() => setAvatarFailed(true)} />
+          ) : (
+            <Users size={17} aria-hidden="true" />
+          )}
+        </span>
         <div className="tracking-entry-member">
-          <span>{t.discordUserId}</span>
+          {displayName ? (
+            <strong className="tracking-entry-name">
+              {displayName}
+              {username && <small dir="ltr">@{username}</small>}
+            </strong>
+          ) : (
+            <span>{t.discordUserId}</span>
+          )}
           <button type="button" className={`tracking-id-copy${copiedId === entry.userId ? ' is-copied' : ''}`} onClick={() => onCopy(entry.userId)}>
             <code dir="ltr">{entry.userId}</code>
             {copiedId === entry.userId ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
@@ -261,7 +280,29 @@ export default function GuildTrackingPage({ t, language, guild, user, siteAdmin,
           <form className="tracking-filters panel smoked-glass-panel" onSubmit={onApplyFilters}>
             <div className="tracking-filter-title"><span className="tracking-filter-badge"><Filter size={15} aria-hidden="true" /></span><div><h2>{t.filters}</h2><p>{t.trackingFilterDescription}</p></div></div>
             <label><span>{t.minimumScore}</span><input type="number" inputMode="numeric" min="0" max="999999999" step="1" value={filterInput.minScore} onChange={(event) => setFilterInput((value) => ({ ...value, minScore: event.target.value }))} placeholder={t.anyScore} /></label>
-            <label><span>{t.discordUserId}</span><input type="text" inputMode="numeric" dir="ltr" maxLength="24" pattern="[0-9]{1,24}" value={filterInput.userId} onChange={(event) => setFilterInput((value) => ({ ...value, userId: event.target.value.replace(/\D/g, '') }))} placeholder={t.userIdPlaceholder} /></label>
+            <div className="tracking-filter-member-field">
+              <span>{t.discordUserId}</span>
+              <MemberSearchAutocomplete
+                guildId={guild.id}
+                language={language}
+                placeholder={language === 'ar' ? 'ابحث باسم العضو أو معرّفه...' : 'Search by member name or ID...'}
+                ariaLabel={t.discordUserId}
+                onSelect={(member) => {
+                  setFilterInput((value) => ({ ...value, userId: member.id }));
+                  setPage(1);
+                  setResult(null);
+                  setFilters((current) => ({ ...current, userId: member.id }));
+                }}
+                onSubmitRaw={(raw) => {
+                  const id = raw.replace(/\D/g, '');
+                  if (!id) return false;
+                  setFilterInput((value) => ({ ...value, userId: id }));
+                  setPage(1);
+                  setResult(null);
+                  setFilters((current) => ({ ...current, userId: id }));
+                }}
+              />
+            </div>
             <label><span>{t.rowsPerPage}</span><select value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); setResult(null); }}>{PAGE_LIMITS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
             <div className="tracking-filter-actions"><button className="refresh-button tracking-apply-btn" type="submit"><Filter size={14} aria-hidden="true" />{t.applyFilters}</button><button className="tracking-reset-button" type="button" onClick={onResetFilters} disabled={!filters.userId && !filters.minScore && !filterInput.userId && !filterInput.minScore}>{t.resetFilters}</button></div>
           </form>

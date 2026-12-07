@@ -5,6 +5,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildEvents } from '../lib/api.js';
+import { useDebouncedValue } from '../lib/smartSearch.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 import { getDashboardCopy } from '../dashboardCopy.js';
 
@@ -54,6 +55,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
   const copy = getDashboardCopy(language);
   const [filterInput, setFilterInput] = useState({ severity: '', type: '', from: '', to: '' });
   const [filters, setFilters] = useState({ severity: '', type: '', from: '', to: '' });
+  const debouncedType = useDebouncedValue(filterInput.type, 350);
   const [filterError, setFilterError] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [limit, setLimit] = useState(25);
@@ -101,6 +103,14 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
     });
     return () => controller.abort();
   }, [filters, guild.id, limit, onSessionExpired, page, refreshToken]);
+
+  useEffect(() => {
+    const trimmed = debouncedType.trim();
+    if (trimmed === filters.type) return;
+    setPage(1);
+    setResult(null);
+    setFilters((current) => ({ ...current, type: trimmed }));
+  }, [debouncedType, filters.type]);
 
   const pageNumber = Number.isInteger(result?.page) ? result.page : page;
   const hasMore = result?.hasMore === true && pageNumber < MAX_PAGE;
