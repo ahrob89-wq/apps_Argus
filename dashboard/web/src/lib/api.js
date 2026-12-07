@@ -110,6 +110,14 @@ async function requestJson(path, options = {}) {
     return fetchJsonWithRetry(path, options);
   }
 
+  const cacheMaxAgeMs = typeof options.cacheMaxAgeMs === 'number' ? options.cacheMaxAgeMs : 12_000;
+  if (cacheMaxAgeMs > 0) {
+    const cached = getCachedApiData(path, cacheMaxAgeMs);
+    if (cached !== null) {
+      return cached;
+    }
+  }
+
   let pending = inflightRequests.get(path);
   if (!pending) {
     pending = fetchJsonWithRetry(path, { ...options, signal: undefined })

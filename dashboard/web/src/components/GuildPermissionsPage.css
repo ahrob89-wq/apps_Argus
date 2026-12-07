@@ -69,7 +69,8 @@
 .permissions-grant-list { display: grid; gap: 13px; }
 .permissions-grant { overflow: hidden; border-inline-start: 2px solid light-dark(rgba(120, 113, 108, .4), rgba(168, 162, 152, .42)); transition: border-color .18s ease, box-shadow .18s ease; }
 .permissions-grant:hover { border-color: light-dark(rgba(61, 122, 90, .32), rgba(91, 154, 120, .34)); box-shadow: 0 10px 26px light-dark(rgba(120, 113, 108, .06), rgba(0, 0, 0, .25)); }
-.permissions-grant-header { justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--border); }
+.permissions-grant-header { justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 15px 18px; }
+.permissions-grant.is-expanded .permissions-grant-header { border-bottom: 1px solid var(--border); }
 .permissions-grant-identity { min-width: 0; gap: 11px; }
 .permissions-grant-identity > div { display: grid; min-width: 0; gap: 4px; }
 .permissions-grant-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -82,6 +83,12 @@
 .permissions-presets button:hover { color: var(--rose-hi); background: var(--rose-soft); }
 .permissions-remove-button { min-height: 33px; color: var(--gold); background: var(--gold-soft); border-color: light-dark(rgba(61, 122, 90, .25), rgba(91, 154, 120, .28)); font-size: 10.5px; }
 .permissions-remove-button:hover { color: #fff; border-color: var(--gold); background: var(--gold); }
+.permissions-expand-button { display: grid; place-items: center; width: 33px; height: 33px; padding: 0; border: 1px solid var(--border); border-radius: 9px; color: var(--soft); background: var(--surface); cursor: pointer; transition: color .16s ease, border-color .16s ease, background .16s ease, transform .16s ease; }
+.permissions-expand-button:hover { color: var(--gold); border-color: light-dark(rgba(61, 122, 90, .35), rgba(91, 154, 120, .4)); background: var(--gold-soft); }
+.permissions-expand-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.permissions-expand-button svg { transition: transform .2s ease; }
+.permissions-grant.is-expanded .permissions-expand-button { color: var(--gold); border-color: light-dark(rgba(61, 122, 90, .35), rgba(91, 154, 120, .4)); background: var(--gold-soft); }
+.permissions-grant.is-expanded .permissions-expand-button svg { transform: rotate(180deg); }
 .permissions-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; padding: 15px 18px 18px; }
 .permissions-group { min-width: 0; margin: 0; padding: 12px 13px; background: light-dark(rgba(233, 237, 245, .35), rgba(13, 14, 20, .45)); border: 1px solid var(--border); border-radius: 10px; }
 .permissions-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
@@ -121,5 +128,7 @@
   .permissions-toggle-track,
   .permissions-toggle-track::after,
   .permissions-secondary-button,
-  .permissions-primary-button { transition: none; }
+  .permissions-primary-button,
+  .permissions-expand-button,
+  .permissions-expand-button svg { transition: none; }
 }

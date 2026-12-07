@@ -33,6 +33,7 @@ import ArgusMark from './ArgusMark.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
+import { localizeEventSummary, localizeEventType } from '../lib/eventLocalization.js';
 import { getGuildOverview, runGuildSecurityAudit } from '../lib/api.js';
 import { formatDashboardChartDate, formatDashboardTimestamp } from '../lib/formatters.js';
 
@@ -343,13 +344,14 @@ function ServerActivityDiagram({ copy, t, language, totals, activeTracked, botSt
 function RecentSignal({ event, language, copy, t }) {
   const severity = ['critical', 'warning', 'info'].includes(event.severity) ? event.severity : 'info';
   const Icon = severity === 'critical' ? AlertTriangle : severity === 'warning' ? ShieldAlert : Check;
-  const type = typeof event.type === 'string' ? event.type.replace(/[._-]/g, ' ') : copy.eventTypeFallback;
+  const type = localizeEventType(event.type, language, copy.eventTypeFallback);
+  const summary = localizeEventSummary(event.summary, language, copy.eventTypeFallback);
   return (
     <li className="analytics-signal">
       <span className={`event-icon event-${severity === 'critical' ? 'urgent' : severity === 'warning' ? 'review' : 'info'}`}><Icon size={15} aria-hidden="true" /></span>
       <div className="analytics-signal-copy">
         <div><strong>{type}</strong><span className={`event-tag ${severity === 'critical' ? 'urgent' : severity === 'warning' ? 'review' : 'info'}`}>{t[severity] || t.severityInfo}</span></div>
-        <p>{event.summary || copy.eventTypeFallback}</p>
+        <p>{summary}</p>
       </div>
       <time dateTime={event.createdAt}>{formatDashboardTimestamp(event.createdAt, language, copy.timestampInvalid)}</time>
     </li>

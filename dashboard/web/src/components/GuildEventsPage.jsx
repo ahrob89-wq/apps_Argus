@@ -7,6 +7,7 @@ import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getGuildEvents } from '../lib/api.js';
 import { useDebouncedValue } from '../lib/smartSearch.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
+import { localizeEventSummary, localizeEventType } from '../lib/eventLocalization.js';
 import { getDashboardCopy } from '../dashboardCopy.js';
 
 const PAGE_LIMITS = [25, 50, 100];
@@ -19,33 +20,12 @@ function toApiTimestamp(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
 
-const eventNames = {
-  'appeal_accepted': ['Appeal accepted', 'تم قبول الاستئناف'],
-  'appeal_submitted': ['Appeal submitted', 'تم تقديم استئناف'],
-  'antinuke.bot_review_decision': ['Bot review decision', 'قرار مراجعة بوت'],
-  'antinuke.breach': ['Anti-Nuke breach', 'تجاوز حماية مكافحة التخريب'],
-  'antinuke.config_changed': ['Anti-Nuke settings changed', 'تغيير إعدادات مكافحة التخريب'],
-  'antinuke.dangerous_permission': ['Dangerous permission granted', 'منح صلاحية خطرة'],
-  'antinuke.rogue_bot': ['Unauthorized bot detected', 'اكتشاف بوت غير مصرح به'],
-  'antinuke.whitelist_changed': ['Whitelist changed', 'تغيير قائمة السماح'],
-  'backup.restore_completed': ['Backup restore completed', 'اكتملت استعادة نسخة احتياطية'],
-  'ai_guard.scam_detected': ['AI Shield blocked a scam', 'حجب الحماية الذكي رسالة احتيالية'],
-  'link_policy.all_links_blocked': ['All-links policy blocked a link', 'تم حظر رابط عبر سياسة حظر جميع الروابط'],
-  'link_policy.blacklisted_link_blocked': ['Blacklisted link blocked', 'تم حظر رابط من القائمة السوداء'],
-  'links.malicious_url': ['Malicious link blocked', 'تم حظر رابط ضار'],
-  'lockdown_partially_restored': ['Lockdown partially lifted', 'رُفع الإغلاق جزئيًا'],
-  'lockdown_started': ['Emergency lockdown started', 'بدأ الإغلاق الطارئ'],
-  'member.verification_completed': ['Member verification completed', 'اكتمل تحقق العضو'],
-  'verification.panel_published': ['Verification panel published', 'تم نشر لوحة التحقق'],
-  'verification.strict_role_policy_enabled': ['Strict role policy enabled', 'تم تفعيل سياسة الأدوار الصارمة']
-};
-
 function resolveEventMeta(event, language, t, copy) {
   const severity = ['critical', 'warning', 'info'].includes(event?.severity) ? event.severity : 'info';
   const Icon = severity === 'critical' ? AlertTriangle : severity === 'warning' ? ShieldAlert : Check;
   const severityText = severity === 'critical' ? t.critical : severity === 'warning' ? t.warning : t.severityInfo;
   const rawType = typeof event?.type === 'string' ? event.type : '';
-  const eventType = eventNames[rawType]?.[language === 'ar' ? 1 : 0] || (rawType ? rawType.replace(/[._-]/g, ' ') : t.unknownEventType);
+  const eventType = localizeEventType(rawType, language, t.unknownEventType);
   const iconMeaning = severity === 'critical' ? copy.criticalIconMeaning : severity === 'warning' ? copy.warningIconMeaning : copy.infoIconMeaning;
   const toneClass = severity === 'critical' ? 'is-critical' : severity === 'warning' ? 'is-warning' : 'is-info';
   return { severity, Icon, severityText, rawType, eventType, iconMeaning, toneClass };
@@ -333,7 +313,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
                               <strong>{meta.eventType}</strong>
                               <span className={`events-mini-tag ${meta.toneClass}`}>{meta.severityText}</span>
                             </span>
-                            <span className="events-rail-summary">{typeof event.summary === 'string' ? event.summary : t.eventSummaryUnavailable}</span>
+                            <span className="events-rail-summary">{localizeEventSummary(event.summary, language, t.eventSummaryUnavailable)}</span>
                             <time dateTime={event.createdAt}>{formatDashboardTimestamp(event.createdAt, language, t.timestampInvalid)}</time>
                           </span>
                         </button>
@@ -359,7 +339,7 @@ export default function GuildEventsPage({ t, language, guild, user, siteAdmin, o
 
                   <div className="events-inspector-summary-box">
                     <span>{copy.eventSummary}</span>
-                    <p>{typeof selectedEvent.summary === 'string' ? selectedEvent.summary : t.eventSummaryUnavailable}</p>
+                    <p>{localizeEventSummary(selectedEvent.summary, language, t.eventSummaryUnavailable)}</p>
                   </div>
 
                   <dl className="events-inspector-dossier">

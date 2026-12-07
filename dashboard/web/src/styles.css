@@ -2381,8 +2381,8 @@ html[dir="rtl"] .pulse-meter-track > b { transform-origin: right center; }
 }
 .events-inspector-dossier > div.is-full { grid-column: 1 / -1; }
 .events-inspector-dossier dt { color: var(--soft); font-size: 10.5px; }
-.events-inspector-dossier dd { margin: 0; color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
-.events-inspector-dossier code { color: var(--rose-hi); font-size: 11.5px; }
+.events-inspector-dossier dd { margin: 0; color: var(--text); font-size: 12px; overflow-wrap: break-word; }
+.events-inspector-dossier code { color: var(--rose-hi); font-size: 11px; overflow-wrap: break-word; word-break: break-word; }
 .events-id-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .events-copy-btn {
   display: inline-flex;

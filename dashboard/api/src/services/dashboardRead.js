@@ -8,11 +8,11 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE = 50;
 const MAX_PAGE_SIZE = 100;
 
-// High-performance In-Memory Micro-Cache for hot reads (TTL 5 seconds)
+// High-performance In-Memory Micro-Cache for hot reads (TTL 15 seconds; invalidated on writes)
 const overviewCache = new Map();
 const inFlightOverview = new Map();
 const overviewGeneration = new Map();
-const OVERVIEW_CACHE_TTL_MS = 5_000;
+const OVERVIEW_CACHE_TTL_MS = 15_000;
 const MAX_OVERVIEW_CACHE_ENTRIES = 500;
 
 export function invalidateDashboardReadCache(guildId) {

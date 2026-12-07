@@ -6,6 +6,7 @@ import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { getCachedGuildOverview, getGuildOverview } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
+import { localizeEventSummary, localizeEventType } from '../lib/eventLocalization.js';
 
 const SecurityActivityChart = lazy(() => import('./SecurityActivityChart.jsx'));
 const SeverityBreakdownChart = lazy(() => import('./SeverityBreakdownChart.jsx'));
@@ -113,14 +114,15 @@ function RecentEvent({ event, language, t, onOpen, viewLabel }) {
   const severity = event.severity === 'critical' ? 'urgent' : event.severity === 'warning' ? 'review' : 'info';
   const Icon = severity === 'urgent' ? AlertTriangle : severity === 'review' ? ShieldAlert : Check;
   const severityLabel = event.severity === 'critical' ? t.critical : event.severity === 'warning' ? t.warning : t.severityInfo;
-  const type = typeof event.type === 'string' ? event.type.replace(/[._-]/g, ' ') : t.recentEvents;
+  const type = localizeEventType(event.type, language, t.recentEvents);
+  const summary = localizeEventSummary(event.summary, language, '');
   return (
     <li className="event-item live-event-item">
       <time dateTime={event.createdAt}>{formatDashboardTimestamp(event.createdAt, language, t.timestampInvalid)}</time>
       <span className={`event-icon event-${severity}`}><Icon size={15} aria-hidden="true" /></span>
       <div className="event-copy">
         <div><h3>{type}</h3><span className={`event-tag ${severity}`}>{severityLabel}</span></div>
-        <p title={event.summary}>{event.summary}</p>
+        <p title={summary}>{summary}</p>
       </div>
       <button className="live-event-action" type="button" onClick={() => onOpen(event.id)} aria-label={`${viewLabel}: ${type}`}>
         <span>{viewLabel}</span>

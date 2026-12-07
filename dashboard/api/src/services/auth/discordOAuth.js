@@ -17,6 +17,8 @@ const OAUTH_STATE_CAPACITY = 1_000;
 const DISCORD_REQUEST_TIMEOUT_MS = 10_000;
 const GUILD_CACHE_TTL_MS = 5_000;
 const GUILD_CACHE_STALE_TTL_MS = 15_000;
+const DISCORD_API_CACHE_TTL_MS = 15_000;
+const DISCORD_API_STALE_TTL_MS = 60_000;
 const DISCORD_ADMINISTRATOR = 0x8n;
 const DISCORD_MANAGE_GUILD = 0x20n;
 const DISCORD_KICK_MEMBERS = 0x2n;
@@ -99,6 +101,10 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
   const refreshRequests = new Map();
   const guildRequests = new Map();
   const guildCache = new Map();
+  const rawGuildRequests = new Map();
+  const rawGuildCache = new Map();
+  const memberRoleRequests = new Map();
+  const memberRoleCache = new Map();
 
   function pruneStates() {
     const timestamp = now();
@@ -247,6 +253,60 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     return member.roles;
   }
 
+  async function getCachedUserGuilds(sessionId, accessToken) {
+    const cached = rawGuildCache.get(sessionId);
+    if (cached && cached.expiresAt > now()) return cached.guilds;
+    const pending = rawGuildRequests.get(sessionId);
+    if (pending) return pending;
+
+    const request = fetchCurrentUserGuilds(accessToken);
+    rawGuildRequests.set(sessionId, request);
+    try {
+      const guilds = await request;
+      rawGuildCache.set(sessionId, { guilds, expiresAt: now() + DISCORD_API_CACHE_TTL_MS });
+      return guilds;
+    } catch (error) {
+      if (error instanceof DiscordSessionExpiredError) {
+        rawGuildCache.delete(sessionId);
+        throw error;
+      }
+      const lastGood = rawGuildCache.get(sessionId);
+      if (lastGood && now() - lastGood.expiresAt <= DISCORD_API_STALE_TTL_MS) return lastGood.guilds;
+      throw error;
+    } finally {
+      if (rawGuildRequests.get(sessionId) === request) rawGuildRequests.delete(sessionId);
+    }
+  }
+
+  async function getCachedUserGuildMemberRoles(sessionId, accessToken, guildId) {
+    const cacheKey = `${sessionId}:${guildId}`;
+    const cached = memberRoleCache.get(cacheKey);
+    if (cached && cached.expiresAt > now()) return cached.roles;
+    const pending = memberRoleRequests.get(cacheKey);
+    if (pending) return pending;
+
+    const request = fetchCurrentUserGuildMember(accessToken, guildId);
+    memberRoleRequests.set(cacheKey, request);
+    try {
+      const roles = await request;
+      memberRoleCache.set(cacheKey, { roles, expiresAt: now() + DISCORD_API_CACHE_TTL_MS });
+      return roles;
+    } catch (error) {
+      if (error instanceof DiscordSessionExpiredError) {
+        memberRoleCache.delete(cacheKey);
+        throw error;
+      }
+      if (error?.code === 'DISCORD_MEMBER_SCOPE_REQUIRED') {
+        return [];
+      }
+      const lastGood = memberRoleCache.get(cacheKey);
+      if (lastGood && now() - lastGood.expiresAt <= DISCORD_API_STALE_TTL_MS) return lastGood.roles;
+      throw error;
+    } finally {
+      if (memberRoleRequests.get(cacheKey) === request) memberRoleRequests.delete(cacheKey);
+    }
+  }
+
   function permissionIsGranted(grantedPermissions, permission) {
     return Array.isArray(grantedPermissions) &&
       (grantedPermissions.includes(permission) ||
@@ -314,7 +374,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     const request = (async () => {
       const session = await getValidSession(sessionId);
       if (!session) return [];
-      const discordGuilds = await fetchCurrentUserGuilds(session.accessToken);
+      const discordGuilds = await getCachedUserGuilds(sessionId, session.accessToken);
       if (!discordGuilds.length) return [];
       const activeGuildIds = new Set(await getActiveGuildIdsFromDatabase(discordGuilds.map(({ id }) => id)));
       const activeGuilds = discordGuilds.filter(({ id }) => activeGuildIds.has(id));
@@ -329,7 +389,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
       });
       const roleLookupResults = await mapWithConcurrency(roleLookupGuilds, 6, async (guild) => ({
         guildId: guild.id,
-        roleIds: await fetchCurrentUserGuildMember(session.accessToken, guild.id)
+        roleIds: await getCachedUserGuildMemberRoles(sessionId, session.accessToken, guild.id)
       }));
       const roleIdsByGuild = new Map(roleLookupResults.map(({ guildId, roleIds }) => [guildId, roleIds]));
 
@@ -380,7 +440,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
     if (!session || typeof guildId !== 'string' || !/^\d{17,20}$/.test(guildId)) return null;
     let guilds;
     try {
-      guilds = await fetchCurrentUserGuilds(session.accessToken);
+      guilds = await getCachedUserGuilds(sessionId, session.accessToken);
     } catch (error) {
       if (error instanceof DiscordSessionExpiredError) sessions.delete(sessionId);
       throw error;
@@ -434,7 +494,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
           entry?.subjectType === 'role' && Array.isArray(entry.permissions) &&
           permissionIsGranted(entry.permissions, requiredPermission)
         )) {
-      roleIds = await fetchCurrentUserGuildMember(session.accessToken, guildId);
+      roleIds = await getCachedUserGuildMemberRoles(sessionId, session.accessToken, guildId);
     }
     const customAccess = policy?.enabled === true && guild.owner !== true &&
       typeof requiredPermission === 'string' &&
@@ -679,6 +739,10 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
       const sessionId = parseCookies(request.headers.cookie).get(SESSION_COOKIE);
       const session = sessions.delete(sessionId);
       guildCache.delete(sessionId);
+      rawGuildCache.delete(sessionId);
+      for (const key of memberRoleCache.keys()) {
+        if (key.startsWith(`${sessionId}:`)) memberRoleCache.delete(key);
+      }
       reply.header('cache-control', 'no-store').header('set-cookie', clearCookie(config, SESSION_COOKIE));
 
       if (session?.accessToken && config.discordOAuth.enabled) {

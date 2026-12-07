@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, LockKeyhole, LogOut, Menu, Plus, RefreshCw, RotateCcw, Save, Search, Shield, Sparkles, Trash2, Users, UserRound, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, LockKeyhole, LogOut, Menu, Plus, RefreshCw, RotateCcw, Save, Search, Shield, Sparkles, Trash2, Users, UserRound, X } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
@@ -108,6 +108,8 @@ const copyByLanguage = {
     clearGroup: 'None',
     discard: 'Discard',
     clearSearch: 'Clear',
+    expandGrant: 'Show permissions',
+    collapseGrant: 'Hide permissions',
     grantCount: (count, total) => `${count} / ${total} permissions`
   },
   ar: {
@@ -173,6 +175,8 @@ const copyByLanguage = {
     clearGroup: 'إلغاء',
     discard: 'تراجع',
     clearSearch: 'مسح',
+    expandGrant: 'عرض الصلاحيات',
+    collapseGrant: 'إخفاء الصلاحيات',
     grantCount: (count, total) => `${count} / ${total} صلاحية`
   }
 };
@@ -210,6 +214,7 @@ export default function GuildPermissionsPage({
   const [dirty, setDirty] = useState(false);
   const [errorCode, setErrorCode] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [expandedGrants, setExpandedGrants] = useState(() => new Set());
   const [refreshToken, setRefreshToken] = useState(0);
   const handledExpiry = useRef(false);
   const savedPolicyRef = useRef({ enabled: false, entries: [] });
@@ -328,6 +333,15 @@ export default function GuildPermissionsPage({
     }
   };
 
+  const toggleGrantExpanded = (key) => {
+    setExpandedGrants((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const addEntry = (subjectType, item) => {
     const entry = {
       subjectType,
@@ -338,6 +352,11 @@ export default function GuildPermissionsPage({
       ...current,
       entries: [...current.entries, entry]
     }));
+    setExpandedGrants((current) => {
+      const next = new Set(current);
+      next.add(subjectKey(subjectType, item.id));
+      return next;
+    });
     setSaveState('');
     setDirty(true);
   };
@@ -563,7 +582,8 @@ export default function GuildPermissionsPage({
               <div className="permissions-grant-list">
                 {policy.entries.map((entry) => {
                   const key = subjectKey(entry.subjectType, entry.subjectId);
-                  return <article key={key} className="permissions-grant panel">
+                  const isExpanded = expandedGrants.has(key);
+                  return <article key={key} className={`permissions-grant panel${isExpanded ? ' is-expanded' : ''}`}>
                     <div className="permissions-grant-header">
                       <div className="permissions-grant-identity">
                         <span className={`permissions-subject-icon ${entry.subjectType}`}>
@@ -587,34 +607,46 @@ export default function GuildPermissionsPage({
                         <button type="button" className="permissions-remove-button" onClick={() => removeEntry(key)} aria-label={`${copy.remove}: ${entry.subjectId}`}>
                           <Trash2 size={15} /><span>{copy.remove}</span>
                         </button>
+                        <button
+                          type="button"
+                          className="permissions-expand-button"
+                          onClick={() => toggleGrantExpanded(key)}
+                          aria-expanded={isExpanded}
+                          aria-label={isExpanded ? copy.collapseGrant : copy.expandGrant}
+                          title={isExpanded ? copy.collapseGrant : copy.expandGrant}
+                        >
+                          <ChevronDown size={16} aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
-                    <div className="permissions-groups">
-                      {['read', 'actions', 'configuration'].map((group) => {
-                        const groupPerms = PAGE_PERMISSIONS.filter((permission) => permission.group === group);
-                        const allChecked = groupPerms.every((item) => entry.permissions.includes(item.key));
-                        return <fieldset key={group} className="permissions-group">
-                          <div className="permissions-group-head">
-                            <legend>{copy[group]}</legend>
-                            <button
-                              type="button"
-                              className="permissions-group-toggle"
-                              onClick={() => toggleGroupPermissions(key, group, !allChecked)}
-                            >
-                              {allChecked ? copy.clearGroup : copy.selectGroup}
-                            </button>
-                          </div>
-                          {groupPerms.map(({ key: permission }) =>
-                            <label key={permission} className="permissions-check">
-                              <input type="checkbox" checked={entry.permissions.includes(permission)}
-                                onChange={(event) => togglePermission(key, permission, event.target.checked)} />
-                              <span className="permissions-check-box"><Check size={12} /></span>
-                              <span>{copy[permissionCopyKeys[permission]] || permission}</span>
-                            </label>
-                          )}
-                        </fieldset>;
-                      })}
-                    </div>
+                    {isExpanded && (
+                      <div className="permissions-groups">
+                        {['read', 'actions', 'configuration'].map((group) => {
+                          const groupPerms = PAGE_PERMISSIONS.filter((permission) => permission.group === group);
+                          const allChecked = groupPerms.every((item) => entry.permissions.includes(item.key));
+                          return <fieldset key={group} className="permissions-group">
+                            <div className="permissions-group-head">
+                              <legend>{copy[group]}</legend>
+                              <button
+                                type="button"
+                                className="permissions-group-toggle"
+                                onClick={() => toggleGroupPermissions(key, group, !allChecked)}
+                              >
+                                {allChecked ? copy.clearGroup : copy.selectGroup}
+                              </button>
+                            </div>
+                            {groupPerms.map(({ key: permission }) =>
+                              <label key={permission} className="permissions-check">
+                                <input type="checkbox" checked={entry.permissions.includes(permission)}
+                                  onChange={(event) => togglePermission(key, permission, event.target.checked)} />
+                                <span className="permissions-check-box"><Check size={12} /></span>
+                                <span>{copy[permissionCopyKeys[permission]] || permission}</span>
+                              </label>
+                            )}
+                          </fieldset>;
+                        })}
+                      </div>
+                    )}
                   </article>;
                 })}
               </div>
