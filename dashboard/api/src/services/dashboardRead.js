@@ -268,6 +268,12 @@ function sanitizeLinkRuleList(value) {
       allowedUserIds: Array.isArray(linkPolicyStored.allowedUserIds)
         ? linkPolicyStored.allowedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
         : [],
+      allowedChannelIds: Array.isArray(linkPolicyStored.allowedChannelIds)
+        ? linkPolicyStored.allowedChannelIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
+        : [],
+      allowedInviteGuildIds: Array.isArray(linkPolicyStored.allowedInviteGuildIds)
+        ? linkPolicyStored.allowedInviteGuildIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
+        : [],
       allowedLinks: sanitizeLinkRuleList(linkPolicyStored.allowedLinks),
       blockedLinks: sanitizeLinkRuleList(linkPolicyStored.blockedLinks)
     };
