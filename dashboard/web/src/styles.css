@@ -4064,6 +4064,52 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
   font: inherit;
   font-size: 12px;
 }
+.word-guard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid light-dark(rgba(220, 38, 38, .28), rgba(248, 113, 113, .32));
+  background: light-dark(rgba(239, 68, 68, .08), rgba(239, 68, 68, .12));
+  color: var(--text);
+  font-size: 12px;
+}
+.word-guard-chip-text {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: filter .18s ease, opacity .18s ease;
+}
+.word-guard-chip-text.is-blurred {
+  filter: blur(5px);
+  user-select: none;
+  opacity: .85;
+}
+.word-guard-chip-text.is-blurred:hover {
+  filter: blur(2.5px);
+}
+.word-guard-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--soft);
+  background: transparent;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.word-guard-chip-remove:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(239, 68, 68, .8);
+}
 @media (max-width: 720px) {
   .link-exceptions-subtabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));

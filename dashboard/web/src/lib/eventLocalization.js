@@ -38,7 +38,8 @@ const EVENT_TYPE_LABELS = {
   'verification.panel_published': ['Verification panel published', 'تم نشر لوحة التحقق'],
   'verification.strict_role_policy_enabled': ['Strict role policy enabled', 'تم تفعيل سياسة الأدوار الصارمة'],
   'whitelist.added': ['Whitelist added', 'إضافة إلى قائمة السماح'],
-  'whitelist.removed': ['Whitelist removed', 'إزالة من قائمة السماح']
+  'whitelist.removed': ['Whitelist removed', 'إزالة من قائمة السماح'],
+  'word_guard.blocked': ['Offensive message blocked', 'حظر رسالة مسيئة وتطبيق تايم آوت']
 };
 
 const TOKEN_TRANSLATIONS_AR = {

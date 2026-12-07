@@ -250,6 +250,17 @@ function projectGuildSettings(row, guild) {
       ...copyAllowedValues(newcomerSandboxStored, ['durationHours'])
     };
   }
+
+  const wordGuardStored = isRecord(stored.word_guard) ? stored.word_guard : stored.wordGuard;
+  if (isRecord(wordGuardStored)) {
+    modules.wordGuard = {
+      ...copyAllowedValues(wordGuardStored, ['enabled', 'aiEnabled'], 'boolean'),
+      ...copyAllowedValues(wordGuardStored, ['timeoutHours']),
+      words: Array.isArray(wordGuardStored.words)
+        ? wordGuardStored.words.filter((w) => typeof w === 'string' && w.trim()).slice(0, 300)
+        : []
+    };
+  }
 function sanitizeLinkRuleList(value) {
   if (!Array.isArray(value)) return [];
   return value

@@ -43,6 +43,18 @@ const LINK_POLICY_DEFAULTS = {
   allowedLinks: [],
   blockedLinks: []
 };
+const WORD_GUARD_DEFAULTS = {
+  enabled: false,
+  aiEnabled: true,
+  timeoutHours: 2,
+  words: []
+};
+const WORD_GUARD_PRESET_30 = [
+  'كلب', 'حمار', 'غبي', 'تافه', 'حقير', 'سافل', 'قذر', 'منحط', 'لعنة', 'تبا',
+  'أحمق', 'وقح', 'نذل', 'خسيس', 'مقرف',
+  'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'pussy', 'whore', 'slut', 'cunt',
+  'motherfucker', 'retard', 'idiot', 'merde', 'putain'
+];
 const LINK_POLICY_QUICK_PRESETS = ['github.com', 'youtube.com', 'youtu.be', 'twitch.tv', 'x.com'];
 const LINK_POLICY_BLACKLIST_PRESETS = ['discord.gg', 'discord.com/invite', 'tiktok.com', 'bit.ly', 'tinyurl.com'];
 const ZERO_WIDTH_REGEX = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g;
@@ -198,6 +210,11 @@ function createSettingsDraft(settings = {}) {
     tracking: { ...TRACKING_SETTINGS_DEFAULTS, ...(modules.tracking || {}) },
     spamGuard: { ...SPAM_GUARD_SETTINGS_DEFAULTS, ...(modules.spamGuard || {}) },
     newcomerSandbox: { ...NEWCOMER_SANDBOX_DEFAULTS, ...(modules.newcomerSandbox || {}) },
+    wordGuard: {
+      ...WORD_GUARD_DEFAULTS,
+      ...(modules.wordGuard || {}),
+      words: Array.isArray(modules.wordGuard?.words) ? modules.wordGuard.words : []
+    },
     linkPolicy: {
       ...LINK_POLICY_DEFAULTS,
       ...(modules.linkPolicy || {}),
@@ -382,6 +399,14 @@ function serializeSettingsDraft(draft, changedSections) {
       blockMedia: Boolean(draft.newcomerSandbox.blockMedia)
     };
   }
+  if (changedSections.includes('wordGuard')) {
+    settings.wordGuard = {
+      enabled: Boolean(draft.wordGuard.enabled),
+      aiEnabled: Boolean(draft.wordGuard.aiEnabled),
+      timeoutHours: Math.max(1, Math.min(168, Number(draft.wordGuard.timeoutHours) || 2)),
+      words: Array.isArray(draft.wordGuard.words) ? draft.wordGuard.words.slice(0, 300) : []
+    };
+  }
   if (changedSections.includes('linkPolicy')) {
     settings.linkPolicy = {
       enabled: Boolean(draft.linkPolicy.enabled),
@@ -458,6 +483,9 @@ function SettingsContent({
   const [baseline, setBaseline] = useState(() => createSettingsDraft(data?.settings));
   const [validationError, setValidationError] = useState('');
   const [activeTab, setActiveTab] = useState('general');
+  const [wordInput, setWordInput] = useState('');
+  const [revealedWords, setRevealedWords] = useState(() => new Set());
+  const [revealAllWords, setRevealAllWords] = useState(false);
 
   useEffect(() => {
     const saved = createSettingsDraft(data?.settings);
@@ -466,7 +494,7 @@ function SettingsContent({
     setValidationError('');
   }, [data]);
 
-  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'newcomerSandbox', 'linkPolicy', 'alerts', 'appeals'].filter((section) =>
+  const changedSections = ['general', 'antinuke', 'raid', 'tracking', 'spamGuard', 'newcomerSandbox', 'wordGuard', 'linkPolicy', 'alerts', 'appeals'].filter((section) =>
     JSON.stringify(draft[section]) !== JSON.stringify(baseline[section])
   );
   const trackingOrderValid =
@@ -537,6 +565,16 @@ function SettingsContent({
       Icon: Lock,
       enabled: draft.newcomerSandbox.enabled,
       dirty: changedSections.includes('newcomerSandbox')
+    },
+    {
+      id: 'wordGuard',
+      label: language === 'ar' ? 'فلتر الكلمات المسيئة' : 'Word Guard & AI',
+      description: language === 'ar'
+        ? 'منع الكلمات المسيئة بأي لغة مع الفحص الذكي بالـ AI وعقوبة التايم آوت التلقائية.'
+        : 'Block offensive words in any language with smart normalization, AI moderation, and auto-timeout.',
+      Icon: MessageSquareWarning,
+      enabled: draft.wordGuard.enabled,
+      dirty: changedSections.includes('wordGuard')
     },
     {
       id: 'alerts',
@@ -769,6 +807,166 @@ function SettingsContent({
                         onChange={(value) => updateField('newcomerSandbox', 'blockLinks', value)} />
                       <SettingToggle label={t.newcomerSandboxBlockMedia} help={t.newcomerSandboxBlockMediaHelp} t={t} checked={draft.newcomerSandbox.blockMedia} disabled={!canManageSettings || busy}
                         onChange={(value) => updateField('newcomerSandbox', 'blockMedia', value)} />
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'wordGuard' && (
+                  <>
+                    <SettingToggle
+                      variant="hero"
+                      label={language === 'ar' ? 'تفعيل فلتر الكلمات المسيئة' : 'Enable Word Guard'}
+                      description={language === 'ar'
+                        ? 'حذف الرسائل المسيئة بأي لغة وتطبيق تايم آوت تلقائي مع إشعار تفاعلي في #security-alerts.'
+                        : 'Delete offensive messages in any language, apply auto-timeout, and send interactive staff alerts.'}
+                      help={language === 'ar'
+                        ? 'يحلل الكلمات بذكاء (إزالة التشكيل، الرموز الملتبسة، والأحرف المكررة) لتجنب الأخطاء، مع دعم أي لغة في العالم.'
+                        : 'Uses smart Unicode normalization, diacritic/repeat folding, and boundary matching to keep false positives near zero.'}
+                      t={t}
+                      checked={draft.wordGuard.enabled}
+                      disabled={!canManageSettings || busy}
+                      onChange={(value) => updateField('wordGuard', 'enabled', value)}
+                    />
+                    <div className={`settings-subfields${!draft.wordGuard.enabled ? ' is-dimmed' : ''}`}>
+                      <div className="settings-control-grid">
+                        <NumberSetting
+                          label={language === 'ar' ? 'مدة التايم آوت التلقائي (بالساعات)' : 'Auto-timeout duration (hours)'}
+                          help={language === 'ar' ? 'المدة الافتراضية هي ساعتان (2)، ويمكنك تعديلها حسب رغبتك.' : 'Default is 2 hours.'}
+                          t={t}
+                          value={draft.wordGuard.timeoutHours}
+                          min="1"
+                          max="168"
+                          disabled={!canManageSettings || busy}
+                          onChange={(value) => updateField('wordGuard', 'timeoutHours', value)}
+                        />
+                        <SettingToggle
+                          label={language === 'ar' ? 'دمج الذكاء الاصطناعي (AI)' : 'AI Context Moderation'}
+                          description={language === 'ar' ? 'اكتشاف الشتائم المموهة أو الإهانات الشديدة بأي لغة بالاعتماد على AI.' : 'Detect disguised profanity and severe insults in any language via Gemini AI.'}
+                          help={language === 'ar' ? 'يعمل الذكاء الاصطناعي على فهم السياق لمنع التحايل بالكلمات دون التسبب بحظر خاطئ.' : 'Evaluates context with high confidence (>=82%) so normal conversation is never penalized.'}
+                          t={t}
+                          checked={draft.wordGuard.aiEnabled}
+                          disabled={!canManageSettings || busy}
+                          onChange={(value) => updateField('wordGuard', 'aiEnabled', value)}
+                        />
+                      </div>
+
+                      <SettingField
+                        label={language === 'ar' ? 'قائمة الكلمات المحظورة (بأي لغة)' : 'Banned words list (any language)'}
+                        description={language === 'ar'
+                          ? 'أضف أي كلمة بالعربية أو الإنجليزية أو الفرنسية أو غيرها. يتم تشويش الكلمات تلقائيًا؛ اضغط على أي كلمة لكشفها.'
+                          : 'Add words in Arabic, English, French, or any language. Words are blurred by default; click any word to reveal it.'}
+                        t={t}
+                      >
+                        <div className="link-policy-rule-editor">
+                          <div className="link-policy-rule-input-row">
+                            <input
+                              type="text"
+                              value={wordInput}
+                              disabled={!canManageSettings || busy || draft.wordGuard.words.length >= 300}
+                              placeholder={language === 'ar' ? 'اكتب كلمة أو عبارة محظورة…' : 'Type a banned word or phrase…'}
+                              onChange={(event) => setWordInput(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  const clean = wordInput.trim();
+                                  if (!clean || clean.length > 60) return;
+                                  const existing = draft.wordGuard.words || [];
+                                  if (!existing.some((w) => w.toLowerCase() === clean.toLowerCase())) {
+                                    updateField('wordGuard', 'words', [...existing, clean].slice(0, 300));
+                                  }
+                                  setWordInput('');
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="settings-inline-action"
+                              disabled={!canManageSettings || busy || !wordInput.trim()}
+                              onClick={() => {
+                                const clean = wordInput.trim();
+                                if (!clean || clean.length > 60) return;
+                                const existing = draft.wordGuard.words || [];
+                                if (!existing.some((w) => w.toLowerCase() === clean.toLowerCase())) {
+                                  updateField('wordGuard', 'words', [...existing, clean].slice(0, 300));
+                                }
+                                setWordInput('');
+                              }}
+                            >
+                              {language === 'ar' ? 'إضافة كلمة' : 'Add word'}
+                            </button>
+                            <button
+                              type="button"
+                              className="settings-inline-action is-accent"
+                              disabled={!canManageSettings || busy}
+                              onClick={() => {
+                                const existing = new Set((draft.wordGuard.words || []).map((w) => w.toLowerCase()));
+                                const merged = [...(draft.wordGuard.words || [])];
+                                for (const presetWord of WORD_GUARD_PRESET_30) {
+                                  if (!existing.has(presetWord.toLowerCase())) {
+                                    merged.push(presetWord);
+                                    existing.add(presetWord.toLowerCase());
+                                  }
+                                }
+                                updateField('wordGuard', 'words', merged.slice(0, 300));
+                              }}
+                            >
+                              {language === 'ar' ? '+ إضافة القائمة الجاهزة (30 كلمة)' : '+ Add 30-word preset'}
+                            </button>
+                            {draft.wordGuard.words.length > 0 && (
+                              <button
+                                type="button"
+                                className="settings-inline-action"
+                                onClick={() => setRevealAllWords((v) => !v)}
+                              >
+                                <Eye size={13} aria-hidden="true" />
+                                <span>{revealAllWords ? (language === 'ar' ? 'إخفاء الكل' : 'Blur all') : (language === 'ar' ? 'كشف الكل' : 'Reveal all')}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {draft.wordGuard.words.length > 0 ? (
+                            <div className="link-policy-rule-chips">
+                              {draft.wordGuard.words.map((word) => {
+                                const isShown = revealAllWords || revealedWords.has(word);
+                                return (
+                                  <span key={word} className="word-guard-chip">
+                                    <button
+                                      type="button"
+                                      className={`word-guard-chip-text${isShown ? '' : ' is-blurred'}`}
+                                      title={isShown ? (language === 'ar' ? 'اضغط لإخفاء الكلمة' : 'Click to blur') : (language === 'ar' ? 'اضغط لكشف الكلمة' : 'Click to reveal')}
+                                      onClick={() => setRevealedWords((current) => {
+                                        const next = new Set(current);
+                                        if (next.has(word)) next.delete(word);
+                                        else next.add(word);
+                                        return next;
+                                      })}
+                                    >
+                                      {word}
+                                    </button>
+                                    {canManageSettings && (
+                                      <button
+                                        type="button"
+                                        className="word-guard-chip-remove"
+                                        disabled={busy}
+                                        aria-label={`Remove ${word}`}
+                                        onClick={() => updateField('wordGuard', 'words', draft.wordGuard.words.filter((item) => item !== word))}
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="link-policy-rule-empty">
+                              {language === 'ar'
+                                ? 'لا توجد كلمات مضافة بعد. يمكنك كتابة كلماتك أو إضافة القائمة الجاهزة (30 كلمة) بضغطة واحدة.'
+                                : 'No banned words added yet. Type your own words or add the 30-word preset in one click.'}
+                            </p>
+                          )}
+                        </div>
+                      </SettingField>
                     </div>
                   </>
                 )}
