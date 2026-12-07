@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Archive, ArrowUpRight, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Archive, ArrowUpRight, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users, Wrench } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
-import { getCachedGuildOverview, getGuildOverview } from '../lib/api.js';
+import { argusConfirm } from './ConfirmDialog.jsx';
+import { showRavenToast } from './RavenToast.jsx';
+import { getCachedGuildOverview, getGuildOverview, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 import { localizeEventSummary, localizeEventType } from '../lib/eventLocalization.js';
 
@@ -138,7 +140,42 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
   const [overviewState, setOverviewState] = useState(initialCached ? 'refreshing' : 'loading');
   const [refreshToken, setRefreshToken] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [setupBusy, setSetupBusy] = useState(false);
   const handledExpiry = useRef(false);
+
+  const canRunSetup = guild?.owner === true || guild?.administrator === true ||
+    (Array.isArray(guild?.dashboardPermissions) && guild.dashboardPermissions.includes('settings.manage'));
+
+  const handleRunServerSetup = async () => {
+    if (setupBusy) return;
+    const confirmed = await argusConfirm({
+      message: language === 'ar'
+        ? 'سيقوم Argus بإنشاء أو ربط فئة (⚙️ Argus System)، قنوات السجلات والتنبيهات والتتبع والاستئنافات، ورتب الحماية والعزل تلقائيًا في هذا السيرفر. هل تريد المتابعة؟'
+        : 'Argus will automatically create or link the (⚙️ Argus System) category, security/alert/tracking/appeal channels, and protection/quarantine roles in this server. Continue?'
+    });
+    if (!confirmed) return;
+    setSetupBusy(true);
+    try {
+      const response = await postGuildAction(guild.id, { action: 'server-setup' });
+      const msg = response?.partial
+        ? (language === 'ar' ? 'تم تجهيز السيرفر مع بعض الملاحظات البسيطة.' : 'Server setup completed with minor warnings.')
+        : (language === 'ar' ? 'تم تجهيز السيرفر وربط القنوات والرتب بنجاح!' : 'Server setup completed and linked successfully!');
+      showRavenToast(msg, response?.partial ? 'info' : 'success');
+      setRefreshToken((v) => v + 1);
+    } catch (error) {
+      if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
+        handledExpiry.current = true;
+        onSessionExpired();
+        return;
+      }
+      const errMsg = error.message === 'BOT_PERMISSION_MISSING'
+        ? (language === 'ar' ? 'البوت يحتاج صلاحية Manage Channels و Manage Roles لتجهيز السيرفر.' : 'Argus needs Manage Channels and Manage Roles permissions.')
+        : (language === 'ar' ? `تعذر تجهيز السيرفر (${error.message}).` : `Server setup failed (${error.message}).`);
+      showRavenToast(errMsg, 'error', 5000);
+    } finally {
+      setSetupBusy(false);
+    }
+  };
   const lastData = useRef({ overview: initialCached });
   lastData.current = { overview };
 
@@ -223,6 +260,18 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line" />ARGUS COMMAND CENTER</div><h1>{t.securityOverview}</h1><p>{guild.name} · {t.liveSubtitle}</p></div>
             <div className="heading-actions">
+              {canRunSetup && (
+                <button
+                  type="button"
+                  className="refresh-button"
+                  onClick={handleRunServerSetup}
+                  disabled={setupBusy}
+                  title={language === 'ar' ? 'تشغيل أمر التجهيز التلقائي (/argus-setup) للسيرفر' : 'Run automatic server setup (/argus-setup)'}
+                >
+                  <Wrench size={14} className={setupBusy ? 'spin' : ''} aria-hidden="true" />
+                  <span>{setupBusy ? (language === 'ar' ? 'جارٍ التجهيز…' : 'Setting up…') : (language === 'ar' ? 'تجهيز السيرفر' : 'Setup server')}</span>
+                </button>
+              )}
               <span className={`connection-badge ${botStatus === 'online' ? 'connected' : botStatus === 'offline' ? 'unavailable' : 'checking'}`}>
                 <span className={`status-indicator ${botStatus || 'muted'}`} />
                 {botStatusText(botStatus, t)}

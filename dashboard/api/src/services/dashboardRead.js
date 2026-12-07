@@ -274,6 +274,18 @@ function sanitizeLinkRuleList(value) {
       allowedInviteGuildIds: Array.isArray(linkPolicyStored.allowedInviteGuildIds)
         ? linkPolicyStored.allowedInviteGuildIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)).slice(0, 100)
         : [],
+      channelRules: isRecord(linkPolicyStored.channelRules)
+        ? Object.fromEntries(
+            Object.entries(linkPolicyStored.channelRules)
+              .filter(([id, rule]) => /^\d{17,20}$/.test(id) && isRecord(rule))
+              .slice(0, 100)
+              .map(([id, rule]) => [id, {
+                mode: ['allow_all', 'whitelist_only', 'blacklist_only'].includes(rule.mode) ? rule.mode : 'allow_all',
+                allowedLinks: sanitizeLinkRuleList(rule.allowedLinks),
+                blockedLinks: sanitizeLinkRuleList(rule.blockedLinks)
+              }])
+          )
+        : {},
       allowedLinks: sanitizeLinkRuleList(linkPolicyStored.allowedLinks),
       blockedLinks: sanitizeLinkRuleList(linkPolicyStored.blockedLinks)
     };

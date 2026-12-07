@@ -475,6 +475,7 @@ export function createDiscordOAuth(config, { fetchImpl = fetch, now = Date.now }
       'settings-view': 'settings.view',
       'settings-options': 'settings.view',
       'settings-save': 'settings.manage',
+      'server-setup': 'settings.manage',
       'backups-view': 'backups.view',
       'backup-create': 'backups.create',
       'antinuke-config': 'protection.manage',

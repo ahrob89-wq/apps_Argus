@@ -6,6 +6,7 @@ import UserProfileBadge from './UserProfileBadge.jsx';
 import MemberSearchAutocomplete from './MemberSearchAutocomplete.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
 import { argusConfirm } from './ConfirmDialog.jsx';
+import { showRavenToast } from './RavenToast.jsx';
 import { getGuildBackups, getGuildSettings, postGuildAction, resolveGuildMembers } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 
@@ -38,6 +39,7 @@ const LINK_POLICY_DEFAULTS = {
   allowedUserIds: [],
   allowedChannelIds: [],
   allowedInviteGuildIds: [],
+  channelRules: {},
   allowedLinks: [],
   blockedLinks: []
 };
@@ -203,6 +205,9 @@ function createSettingsDraft(settings = {}) {
       allowedUserIds: Array.isArray(modules.linkPolicy?.allowedUserIds) ? modules.linkPolicy.allowedUserIds : [],
       allowedChannelIds: Array.isArray(modules.linkPolicy?.allowedChannelIds) ? modules.linkPolicy.allowedChannelIds : [],
       allowedInviteGuildIds: Array.isArray(modules.linkPolicy?.allowedInviteGuildIds) ? modules.linkPolicy.allowedInviteGuildIds : [],
+      channelRules: modules.linkPolicy?.channelRules && typeof modules.linkPolicy.channelRules === 'object' && !Array.isArray(modules.linkPolicy.channelRules)
+        ? modules.linkPolicy.channelRules
+        : {},
       allowedLinks: Array.isArray(modules.linkPolicy?.allowedLinks) ? modules.linkPolicy.allowedLinks : [],
       blockedLinks: Array.isArray(modules.linkPolicy?.blockedLinks) ? modules.linkPolicy.blockedLinks : []
     },
@@ -388,6 +393,7 @@ function serializeSettingsDraft(draft, changedSections) {
       allowedInviteGuildIds: [...(draft.linkPolicy.allowedInviteGuildIds || [])]
         .map((id) => String(id).trim())
         .filter((id) => /^\d{17,20}$/.test(id)),
+      channelRules: draft.linkPolicy.channelRules && typeof draft.linkPolicy.channelRules === 'object' ? draft.linkPolicy.channelRules : {},
       allowedLinks: [...(draft.linkPolicy.allowedLinks || [])],
       blockedLinks: [...(draft.linkPolicy.blockedLinks || [])]
     };
@@ -941,7 +947,7 @@ function BackupsContent({
           </form>
         </section>
       )}
-      {backupAction && <p className={`backup-action-feedback ${backupAction.status === 'error' ? 'error' : backupAction.status === 'success' ? 'success' : ''}`} role={backupAction.status === 'error' ? 'alert' : 'status'}>{backupAction.message}</p>}
+      {backupAction?.status === 'pending' && <p className="backup-action-feedback" role="status">{backupAction.message}</p>}
       {restorePreview && <section className="read-info-card panel restore-preview">
         <div className="read-section-heading">
           <div>
@@ -1416,8 +1422,17 @@ function LinkTesterPanel({ draft, t }) {
       <section className="link-tester-card panel">
         <header className="link-tester-header">
           <span className="settings-panel-icon"><ShieldCheck size={17} aria-hidden="true" /></span>
-          <div>
-            <h3>{t.linkTesterTitle}</h3>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <h3>{t.linkTesterTitle}</h3>
+              <SettingInfoButton
+                label={t.linkTesterTitle}
+                description={document.documentElement.lang === 'ar'
+                  ? 'أداة فحص فورية تتيح لك اختبار أي رابط لمعرفة هل سيسمح به Argus أم سيحذفه وفق إعداداتك الحالية (الحظر الشامل، القائمة البيضاء، القائمة السوداء) قبل الضغط على حفظ.'
+                  : 'An instant simulator that previews whether Argus will allow or delete a link under your current draft rules (strict mode, whitelist, and blacklist) before you save.'}
+                t={t}
+              />
+            </div>
             <p>{t.linkTesterDesc}</p>
           </div>
         </header>
@@ -1497,6 +1512,9 @@ function LinkPolicyContent({
   const invalidUserIds = [...draft.allowedUserIds].filter((id) => !/^\d{17,20}$/.test(String(id).trim()));
   const allowedChannelIds = Array.isArray(draft.allowedChannelIds) ? draft.allowedChannelIds : [];
   const allowedInviteGuildIds = Array.isArray(draft.allowedInviteGuildIds) ? draft.allowedInviteGuildIds : [];
+  const channelRules = draft.channelRules && typeof draft.channelRules === 'object' && !Array.isArray(draft.channelRules)
+    ? draft.channelRules
+    : {};
   const allowedLinks = Array.isArray(draft.allowedLinks) ? draft.allowedLinks : [];
   const blockedLinks = Array.isArray(draft.blockedLinks) ? draft.blockedLinks : [];
 
@@ -1537,9 +1555,28 @@ function LinkPolicyContent({
   const updateAllowedChannels = (channelId, checked) => {
     setDraft((current) => {
       const selected = new Set(current.allowedChannelIds || []);
-      if (checked) selected.add(channelId);
-      else selected.delete(channelId);
-      return { ...current, allowedChannelIds: [...selected] };
+      const nextRules = { ...(current.channelRules || {}) };
+      if (checked) {
+        selected.add(channelId);
+      } else {
+        selected.delete(channelId);
+        delete nextRules[channelId];
+      }
+      return { ...current, allowedChannelIds: [...selected], channelRules: nextRules };
+    });
+  };
+
+  const updateChannelRule = (channelId, patch) => {
+    setDraft((current) => {
+      const prev = current.channelRules?.[channelId] || { mode: 'allow_all', allowedLinks: [], blockedLinks: [] };
+      const nextRule = { ...prev, ...patch };
+      return {
+        ...current,
+        channelRules: {
+          ...(current.channelRules || {}),
+          [channelId]: nextRule
+        }
+      };
     });
   };
 
@@ -1572,6 +1609,7 @@ function LinkPolicyContent({
           allowedUserIds: [...draft.allowedUserIds].map((id) => String(id).trim()).filter((id) => /^\d{17,20}$/.test(id)),
           allowedChannelIds: [...allowedChannelIds],
           allowedInviteGuildIds: [...allowedInviteGuildIds],
+          channelRules,
           allowedLinks: [...allowedLinks],
           blockedLinks: [...blockedLinks]
         }
@@ -1641,7 +1679,10 @@ function LinkPolicyContent({
                 <div className="settings-panel-title-wrap">
                   <span className="settings-panel-icon"><Link2 size={18} aria-hidden="true" /></span>
                   <div>
-                    <h2>{t.linkPolicyModeTitle}</h2>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <h2>{t.linkPolicyModeTitle}</h2>
+                      <SettingInfoButton label={t.linkPolicyModeTitle} description={t.linkPolicyEnabledHelp} t={t} />
+                    </div>
                     <p>{t.linkPolicyModeDesc}</p>
                   </div>
                 </div>
@@ -1849,6 +1890,9 @@ function LinkPolicyContent({
                   <SettingField
                     label={language === 'ar' ? 'القنوات المسموح فيها بالروابط' : 'Allowed channels for links'}
                     description={language === 'ar' ? 'السماح بإرسال الروابط داخل قنوات محددة حتى عند تفعيل حظر جميع الروابط.' : 'Allow posting links inside selected channels even when all-links blocking is active.'}
+                    help={language === 'ar'
+                      ? 'أي قناة تحددها هنا تُستثنى من الحظر العام للروابط. يمكنك تركها مفتوحة لجميع الروابط، أو تقييدها بقائمة بيضاء/سوداء خاصة بها فقط من القسم الذي يظهر أسفل القائمة.'
+                      : 'Selected channels bypass the global all-links block. You can leave a channel open for all links or restrict it with its own dedicated whitelist or blacklist below.'}
                     t={t}
                   >
                     <div className="link-roles-panel">
@@ -1869,7 +1913,7 @@ function LinkPolicyContent({
                           </span>
                           {canManageSettings && allowedChannelIds.length > 0 && (
                             <button type="button" className="settings-inline-action" disabled={busy}
-                              onClick={() => setDraft((current) => ({ ...current, allowedChannelIds: [] }))}>
+                              onClick={() => setDraft((current) => ({ ...current, allowedChannelIds: [], channelRules: {} }))}>
                               {t.linkPolicyClearRoles}
                             </button>
                           )}
@@ -1891,6 +1935,78 @@ function LinkPolicyContent({
                         )}
                         {!channelOptions.length && <small>{language === 'ar' ? 'لا توجد قنوات متاحة.' : 'No channels available.'}</small>}
                       </div>
+                      {allowedChannelIds.length > 0 && (
+                        <div className="link-channel-rules-list">
+                          <div className="link-channel-rules-heading">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <strong>{language === 'ar' ? 'تخصيص قواعد الروابط لكل قناة محددة' : 'Per-channel link rules'}</strong>
+                              <SettingInfoButton
+                                label={language === 'ar' ? 'تخصيص قواعد الروابط لكل قناة' : 'Per-channel link rules'}
+                                description={language === 'ar'
+                                  ? 'يتيح لك هذا الخيار تخصيص روم معين لنوع محدد من الروابط فقط؛ مثلاً اختيار "سماح بروابط محددة فقط" وإضافة discord.gg سيحذف كل الروابط في ذلك الروم باستثناء دعوات ديسكورد.'
+                                  : 'Lets you dedicate a specific channel to only certain links—for example, choosing "Allow specific links only" and adding discord.gg will delete every link in that channel except Discord invites.'}
+                                t={t}
+                              />
+                            </div>
+                            <small>{language === 'ar' ? 'يمكنك تقييد أي قناة محددة بقائمة بيضاء (مثل discord.gg فقط) أو قائمة سوداء خاصة بها.' : 'Restrict any selected channel to its own whitelist (e.g. discord.gg only) or blacklist.'}</small>
+                          </div>
+                          {allowedChannelIds.map((channelId) => {
+                            const chObj = channelOptions.find((c) => c.id === channelId);
+                            const chName = chObj?.name || channelId;
+                            const rule = channelRules[channelId] || { mode: 'allow_all', allowedLinks: [], blockedLinks: [] };
+                            return (
+                              <div key={channelId} className="link-channel-rule-card">
+                                <div className="link-channel-rule-head">
+                                  <strong dir="ltr">#{chName}</strong>
+                                  <select
+                                    value={rule.mode}
+                                    disabled={!canManageSettings || busy}
+                                    onChange={(event) => updateChannelRule(channelId, { mode: event.target.value })}
+                                  >
+                                    <option value="allow_all">{language === 'ar' ? 'السماح بجميع الروابط' : 'Allow all links'}</option>
+                                    <option value="whitelist_only">{language === 'ar' ? 'سماح بروابط محددة فقط (Whitelist)' : 'Allow specific links only (Whitelist)'}</option>
+                                    <option value="blacklist_only">{language === 'ar' ? 'حظر روابط محددة فقط (Blacklist)' : 'Block specific links only (Blacklist)'}</option>
+                                  </select>
+                                </div>
+                                {rule.mode === 'whitelist_only' && (
+                                  <LinkRuleListEditor
+                                    variant="whitelist"
+                                    items={rule.allowedLinks || []}
+                                    conflictingItems={[]}
+                                    presets={['discord.gg', 'discord.com/invite', 'youtube.com', 'github.com']}
+                                    label={language === 'ar' ? 'الروابط المسموحة في هذه القناة فقط' : 'Channel whitelist'}
+                                    placeholder={t.linkPolicyAllowedLinksPlaceholder}
+                                    addLabel={t.linkPolicyAllowedLinksAdd}
+                                    emptyLabel={language === 'ar' ? 'أضف نطاقات مسموحة (مثل discord.gg) وسيتم حظر أي رابط آخر في هذه القناة.' : 'Add allowed domains (e.g. discord.gg). All other links will be blocked in this channel.'}
+                                    canManageSettings={canManageSettings}
+                                    busy={busy}
+                                    resetSignal={resetSignal}
+                                    t={t}
+                                    onChange={(nextLinks) => updateChannelRule(channelId, { allowedLinks: nextLinks })}
+                                  />
+                                )}
+                                {rule.mode === 'blacklist_only' && (
+                                  <LinkRuleListEditor
+                                    variant="blacklist"
+                                    items={rule.blockedLinks || []}
+                                    conflictingItems={[]}
+                                    presets={LINK_POLICY_BLACKLIST_PRESETS}
+                                    label={language === 'ar' ? 'الروابط المحظورة في هذه القناة' : 'Channel blacklist'}
+                                    placeholder={t.linkPolicyBlockedLinksPlaceholder}
+                                    addLabel={t.linkPolicyBlockedLinksAdd}
+                                    emptyLabel={language === 'ar' ? 'أضف الروابط التي تريد حظرها داخل هذه القناة فقط.' : 'Add links to block specifically in this channel.'}
+                                    canManageSettings={canManageSettings}
+                                    busy={busy}
+                                    resetSignal={resetSignal}
+                                    t={t}
+                                    onChange={(nextLinks) => updateChannelRule(channelId, { blockedLinks: nextLinks })}
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </SettingField>
                 )}
@@ -1899,6 +2015,9 @@ function LinkPolicyContent({
                   <SettingField
                     label={language === 'ar' ? 'السيرفرات المسموح بدعواتها (Discord Invites)' : 'Allowed Discord invite server IDs'}
                     description={language === 'ar' ? 'السماح فقط بروابط دعوة Discord التابعة لمعرّفات السيرفرات المحددة (مثل سيرفرك الحالي) وحظر أي دعوة لسيرفر آخر.' : 'Allow Discord invites only for specific server IDs (such as your own server) while blocking external invites.'}
+                    help={language === 'ar'
+                      ? 'عند إرسال رابط دعوة Discord (حتى لو كان مختصراً)، يتحقق Argus من معرّف السيرفر المرتبط بالدعوة؛ إذا كان ضمن هذه القائمة يُسمح به، وإذا كان لسيرفر آخر (أو لم تُضف سيرفرك هنا) يتم حذفه فورًا.'
+                      : 'When a Discord invite link is posted (even via a shortener), Argus resolves its target server ID. Only invites belonging to server IDs listed here are allowed; all other invites are deleted.'}
                     t={t}
                   >
                     <div className="link-policy-rule-editor">
@@ -2016,7 +2135,9 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         action: 'backup-create',
         ...(trimmedName ? { backupName: trimmedName } : {})
       });
-      setBackupAction({ status: 'success', message: t.backupCreated(response.backup?.id || t.notAvailable) });
+      const createdMsg = t.backupCreated(response.backup?.id || t.notAvailable);
+      setBackupAction(null);
+      showRavenToast(createdMsg, 'success');
       refresh();
       return true;
     } catch (error) {
@@ -2028,7 +2149,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
       const message = error.message === 'DUPLICATE_BACKUP_NAME'
         ? duplicateBackupNameMessage
         : t.backupCreateFailed(error.message);
-      setBackupAction({ status: 'error', message });
+      setBackupAction(null);
+      showRavenToast(message, 'error', 5000);
       refresh();
       return false;
     }
@@ -2039,10 +2161,9 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     try {
       await postGuildAction(guild.id, { action: 'settings-save', settings: { backups: { autoSchedule } } });
       setAutoBackupConfig((prev) => ({ ...prev, autoSchedule }));
-      setBackupAction({
-        status: 'success',
-        message: language === 'ar' ? 'تم حفظ جدول النسخ الاحتياطي التلقائي.' : 'Automatic backup schedule saved.'
-      });
+      const savedMsg = language === 'ar' ? 'تم حفظ جدول النسخ الاحتياطي التلقائي.' : 'Automatic backup schedule saved.';
+      setBackupAction(null);
+      showRavenToast(savedMsg, 'success');
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -2050,7 +2171,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         onSessionExpired();
         return;
       }
-      setBackupAction({ status: 'error', message: t.settingsSaveFailed(error.message) });
+      setBackupAction(null);
+      showRavenToast(t.settingsSaveFailed(error.message), 'error', 5000);
     } finally {
       setAutoScheduleBusy(false);
     }
@@ -2060,7 +2182,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     setBackupAction({ status: 'pending', message: t.backupDeleteInProgress });
     try {
       await postGuildAction(guild.id, { action: 'backup-delete', snapshotId });
-      setBackupAction({ status: 'success', message: t.backupDeleted });
+      setBackupAction(null);
+      showRavenToast(t.backupDeleted, 'success');
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -2075,7 +2198,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
           : error.message === 'RESTORATION_BUSY'
             ? t.backupDeleteBusy
             : t.backupDeleteFailed(error.message);
-      setBackupAction({ status: 'error', message });
+      setBackupAction(null);
+      showRavenToast(message, 'error', 5000);
       refresh();
     }
   };
@@ -2085,7 +2209,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
     setBackupAction({ status: 'pending', message: t.backupRenameInProgress });
     try {
       await postGuildAction(guild.id, { action: 'backup-rename', snapshotId, backupName: normalizedName });
-      setBackupAction({ status: 'success', message: t.backupRenamed });
+      setBackupAction(null);
+      showRavenToast(t.backupRenamed, 'success');
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -2098,7 +2223,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         : error.message === 'BACKUP_RENAME_AUDIT_FAILED'
           ? t.backupRenamePartial
           : t.backupRenameFailed(error.message);
-      setBackupAction({ status: 'error', message });
+      setBackupAction(null);
+      showRavenToast(message, 'error', 5000);
     }
   };
   const previewBackupRestore = async (snapshotId, nextScope = restoreScope) => {
@@ -2120,14 +2246,16 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         restoreScope: activeScope
       });
       setRestorePreview(preview);
-      setBackupAction({ status: 'success', message: t.restorePreviewReady });
+      setBackupAction(null);
+      showRavenToast(t.restorePreviewReady, 'success');
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
         handledExpiry.current = true;
         onSessionExpired();
         return;
       }
-      setBackupAction({ status: 'error', message: t.backupCreateFailed(error.message) });
+      setBackupAction(null);
+      showRavenToast(t.backupCreateFailed(error.message), 'error', 5000);
     }
   };
   const confirmBackupRestore = async (snapshotId) => {
@@ -2141,7 +2269,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         challengeCode: restoreConfirmCode,
         nonce: restorePreview.challenge.nonce
       });
-      setBackupAction({ status: 'success', message: t.restoreCompleted });
+      setBackupAction(null);
+      showRavenToast(t.restoreCompleted, 'success');
       setRestorePreview(null);
       setRestoreConfirmCode('');
       refresh();
@@ -2152,7 +2281,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
         return;
       }
       const partial = ['RESTORE_PARTIAL', 'RESTORE_AUDIT_FAILED'].includes(error.message);
-      setBackupAction({ status: 'error', message: partial ? t.restorePartial : t.backupCreateFailed(error.message) });
+      setBackupAction(null);
+      showRavenToast(partial ? t.restorePartial : t.backupCreateFailed(error.message), 'error', 5000);
       setRestorePreview(null);
       setRestoreConfirmCode('');
       refresh();
@@ -2164,12 +2294,18 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
       const response = await postGuildAction(guild.id, { action, ...details });
       const message = action === 'settings-save'
         ? t.settingsSaved
+        : action === 'server-setup'
+          ? (response?.partial
+            ? (language === 'ar' ? 'تم تجهيز السيرفر مع بعض الملاحظات البسيطة.' : 'Server setup completed with minor warnings.')
+            : (language === 'ar' ? 'تم تجهيز السيرفر وربط القنوات والرتب بنجاح!' : 'Server setup completed and linked successfully!'))
         : action === 'lockdown-start'
         ? response.summary?.isFullChannelCoverage === false ? t.lockdownStartedPartial : t.lockdownStarted
         : action === 'lockdown-end'
           ? response.summary?.isFullRestoration === false ? t.lockdownEndedPartial : t.lockdownEnded
           : t.settingsActionSucceeded;
-      setSettingsAction({ status: response.partial ? 'error' : 'success', message: response.partial && action === 'settings-save' ? t.settingsSavePartial : message });
+      const finalMsg = response.partial && action === 'settings-save' ? t.settingsSavePartial : message;
+      setSettingsAction(null);
+      showRavenToast(finalMsg, response.partial ? 'error' : 'success');
       refresh();
     } catch (error) {
       if (['AUTHENTICATION_REQUIRED', 'SESSION_EXPIRED'].includes(error.message) && !handledExpiry.current) {
@@ -2187,7 +2323,8 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
           ? action === 'lockdown-start' ? t.lockdownStartedPartial : t.lockdownEndedPartial
           : error.message === 'SETTINGS_CHANNEL_UNAVAILABLE' ? t.channelOptionsError
           : t.actionFailed(error.message);
-      setSettingsAction({ status: 'error', message });
+      setSettingsAction(null);
+      showRavenToast(message, 'error', 5000);
       refresh();
     }
   };
@@ -2285,8 +2422,40 @@ export default function GuildReadOnlyPage({ page, t, language, guild, user, site
 
           {result && page === 'settings' && <SettingsContent data={result} language={language} t={t} guild={guild} canManageSettings={canManageSettings} onSaveSettings={(settings) => runGuildAction('settings-save', { settings })} busy={settingsAction?.status === 'pending'} channelOptions={channelOptions} roleOptions={roleOptions} channelsState={channelsState} onReloadChannels={refresh} />}
           {result && page === 'link-security' && <LinkPolicyContent data={result} language={language} t={t} roleOptions={roleOptions} channelOptions={channelOptions} channelsState={channelsState} canManageSettings={canManageSettings} busy={settingsAction?.status === 'pending'} onSaveSettings={(settings) => runGuildAction('settings-save', { settings })} onReloadChannels={refresh} />}
+          {result && page === 'settings' && canManageSettings && (
+            <section className="read-info-card panel">
+              <div className="read-section-heading">
+                <div>
+                  <h2>{language === 'ar' ? 'تجهيز السيرفر التلقائي (Setup)' : 'Automatic Server Setup'}</h2>
+                  <p>{language === 'ar'
+                    ? 'تشغيل أمر التجهيز التلقائي (/argus-setup) مباشرة من الموقع لإنشاء وربط قنوات السجلات والتنبيهات والتتبع ورتب الحماية والعزل بدون كتابة أي أمر في Discord.'
+                    : 'Run /argus-setup directly from the dashboard to create and link security logs, alerts, tracking, appeals channels, and protection/quarantine roles automatically.'}</p>
+                </div>
+                <ShieldCheck size={17} aria-hidden="true" />
+              </div>
+              <div className="tracking-action-buttons">
+                <button
+                  type="button"
+                  disabled={settingsAction?.status === 'pending'}
+                  onClick={async () => {
+                    if (await argusConfirm({
+                      message: language === 'ar'
+                        ? 'سيقوم Argus بإنشاء أو ربط فئة (⚙️ Argus System) والقنوات والرتب الأمنية في السيرفر. هل تريد المتابعة؟'
+                        : 'Argus will create or link the (⚙️ Argus System) category, channels, and security roles in this server. Continue?'
+                    })) {
+                      runGuildAction('server-setup', {});
+                    }
+                  }}
+                >
+                  {settingsAction?.status === 'pending'
+                    ? (language === 'ar' ? 'جارٍ التجهيز…' : 'Setting up…')
+                    : (language === 'ar' ? 'تجهيز السيرفر الآن' : 'Run Server Setup')}
+                </button>
+              </div>
+            </section>
+          )}
           {result && page === 'settings' && <LockdownControls canManageGuild={canManageProtection} language={language} t={t} onAction={runGuildAction} busy={settingsAction?.status === 'pending'} />}
-          {['settings', 'link-security'].includes(page) && settingsAction && <p className={`backup-action-feedback ${settingsAction.status === 'error' ? 'error' : settingsAction.status === 'success' ? 'success' : ''}`} role={settingsAction.status === 'error' ? 'alert' : 'status'}>{settingsAction.message}</p>}
+          {['settings', 'link-security'].includes(page) && settingsAction?.status === 'pending' && <p className="backup-action-feedback" role="status">{settingsAction.message}</p>}
           {result && page === 'backups' && <BackupsContent result={result} page={backupPage} limit={backupLimit} onPageChange={(nextPage) => { setBackupPage(nextPage); setRefreshToken((value) => value + 1); }} setLimit={(value) => { setBackupLimit(value); setBackupPage(1); setResult(null); }} state={state} language={language} t={t} onCreateBackup={createBackup} canCreateBackup={canCreateBackup} onDeleteBackup={deleteBackupFromDashboard} onRenameBackup={renameBackupFromDashboard} onPreviewRestore={previewBackupRestore} onConfirmRestore={confirmBackupRestore} isGuildOwner={guild.owner === true} backupAction={backupAction} restorePreview={restorePreview} restoreScope={restoreScope} restoreConfirmCode={restoreConfirmCode} setRestoreConfirmCode={setRestoreConfirmCode} canManageSettings={canManageSettings} autoBackupConfig={autoBackupConfig} onSaveAutoSchedule={saveAutoBackupSchedule} autoScheduleBusy={autoScheduleBusy} />}
 
           <footer className="page-footer"><span><Shield size={14} aria-hidden="true" />{page === 'backups' ? t.backupsActionsNote : t.settingsFooter}</span><span>ARGUS SECURITY · {new Date().getUTCFullYear()}</span></footer>

@@ -462,14 +462,15 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     const configAction = action === 'antinuke-config';
     const lockdownAction = ['lockdown-start', 'lockdown-end'].includes(action);
     const settingsAction = ['settings-options', 'settings-save'].includes(action);
+    const setupAction = action === 'server-setup';
     const accessPolicyAction = action === 'access-policy-save';
     const backupMutation = ['backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore'].includes(action);
     const backupWorkflow = backupAction || backupMutation;
     const durationAction = ['tracking-extend', 'tracking-reduce', 'jail', 'member-timeout'].includes(action);
     if (!/^\d{17,20}$/.test(guildId || '') ||
-        !['trust', 'timeout', 'ban', 'kick', 'member-timeout', 'member-release', 'whitelist-add', 'whitelist-remove', 'tracking-clear', 'tracking-extend', 'tracking-reduce', 'jail', 'unjail', 'backup-create', 'antinuke-config', 'lockdown-start', 'lockdown-end', 'backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore', 'settings-options', 'settings-save', 'access-policy-save'].includes(action) ||
-        (!backupWorkflow && !configAction && !lockdownAction && !settingsAction && !accessPolicyAction && !/^\d{17,20}$/.test(targetId || '')) ||
-        (!backupWorkflow && !settingsAction && !accessPolicyAction && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > (lockdownAction ? 200 : 300))) ||
+        !['trust', 'timeout', 'ban', 'kick', 'member-timeout', 'member-release', 'whitelist-add', 'whitelist-remove', 'tracking-clear', 'tracking-extend', 'tracking-reduce', 'jail', 'unjail', 'backup-create', 'antinuke-config', 'lockdown-start', 'lockdown-end', 'backup-delete', 'backup-rename', 'backup-restore-preview', 'backup-restore', 'settings-options', 'settings-save', 'server-setup', 'access-policy-save'].includes(action) ||
+        (!backupWorkflow && !configAction && !lockdownAction && !settingsAction && !setupAction && !accessPolicyAction && !/^\d{17,20}$/.test(targetId || '')) ||
+        (!backupWorkflow && !settingsAction && !setupAction && !accessPolicyAction && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > (lockdownAction ? 200 : 300))) ||
         (accessPolicyAction && (typeof body.accessPolicyEnabled !== 'boolean' ||
           !validDashboardAccessEntries(body.accessPolicyEntries, guildId))) ||
         (action === 'settings-save' && (!body.settings || typeof body.settings !== 'object' || Array.isArray(body.settings) || !Object.keys(body.settings).length)) ||
@@ -499,10 +500,10 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
         },
         body: JSON.stringify({
           guildId,
-          targetId: backupWorkflow || configAction || lockdownAction || settingsAction || accessPolicyAction ? null : targetId,
+          targetId: backupWorkflow || configAction || lockdownAction || settingsAction || setupAction || accessPolicyAction ? null : targetId,
           actorId: authorized.actorId,
           action,
-          ...(backupWorkflow || settingsAction || accessPolicyAction ? {} : { reason: reason.trim() }),
+          ...(backupWorkflow || settingsAction || setupAction || accessPolicyAction ? {} : { reason: reason.trim() }),
           ...(configAction ? { configChange } : {}),
           ...(action === 'settings-save' ? { settings: body.settings } : {}),
           ...(accessPolicyAction ? {
@@ -530,7 +531,7 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
           ...(durationAction ? { durationHours } : {}),
           idempotencyKey
         }),
-        signal: AbortSignal.timeout(backupAction || lockdownAction || action === 'backup-restore' ? 120_000 : settingsAction || accessPolicyAction ? 30_000 : 10_000)
+        signal: AbortSignal.timeout(backupAction || lockdownAction || action === 'backup-restore' ? 120_000 : setupAction ? 60_000 : settingsAction || accessPolicyAction ? 30_000 : 10_000)
       });
       const result = await bridgeResponse.json().catch(() => null);
       if (!result || typeof result !== 'object') {

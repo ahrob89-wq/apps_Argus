@@ -29,12 +29,12 @@ export default function MemberSearchAutocomplete({
   const { results, loading } = useSmartMemberSearch({
     guildId,
     query: currentValue,
-    limit: 12,
+    limit: 25,
     debounceMs: 340,
     enabled: !disabled && Boolean(currentValue?.trim())
   });
 
-  const visibleResults = results.filter((member) => !excludedSet.has(member.id));
+  const visibleResults = results.filter((member) => !excludedSet.has(member.id)).slice(0, 12);
 
   useEffect(() => {
     setActiveIndex(-1);
