@@ -3888,6 +3888,138 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.link-exceptions-subtabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.link-exceptions-subtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--soft);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease, border-color .15s ease;
+}
+.link-exceptions-subtab:hover {
+  color: var(--text);
+  background: light-dark(rgba(15, 23, 42, .04), rgba(255, 255, 255, .04));
+}
+.link-exceptions-subtab.is-active {
+  color: var(--text);
+  background: var(--gold-soft);
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+}
+.link-exceptions-subtab-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  background: light-dark(rgba(15, 23, 42, .07), rgba(255, 255, 255, .08));
+}
+.link-exceptions-subtab.is-active .link-exceptions-subtab-count {
+  color: var(--gold);
+  background: light-dark(rgba(61, 122, 90, .16), rgba(91, 154, 120, .22));
+}
+.link-policy-rule-editor {
+  display: grid;
+  gap: 10px;
+}
+.link-policy-rule-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.link-policy-rule-input-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 39px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.link-policy-rule-input-row input:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+  outline: none;
+}
+.settings-inline-action.is-accent {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
+  background: var(--gold-soft);
+}
+.settings-inline-action.is-accent:hover:not(:disabled) {
+  color: #fff;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.link-policy-rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.link-policy-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, var(--border));
+  background: var(--gold-soft);
+  color: var(--text);
+  font-size: 11.5px;
+}
+.link-policy-rule-chip code {
+  color: var(--text);
+  font-size: 11.5px;
+}
+.link-policy-rule-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--soft);
+  background: transparent;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.link-policy-rule-chip button:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(239, 68, 68, .75);
+}
+.link-policy-rule-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .link-exceptions-subtabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 .link-policy-whitelist {
   display: grid;
@@ -4141,25 +4273,25 @@ html[dir="rtl"] .settings-switch input:checked + .settings-switch-track .setting
 .link-security-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 6px;
   overflow-x: auto;
 }
 .link-security-tab-btn {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: max-content;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 11px;
   color: var(--soft);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 9px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: color .15s ease, background .15s ease, border-color .15s ease;

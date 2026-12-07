@@ -515,8 +515,18 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
           ...(backupMutation ? {
             snapshotId: body.snapshotId,
             ...(action === 'backup-rename' ? { backupName: body.backupName.trim() } : {}),
-            ...(action === 'backup-restore' ? { challengeCode: body.challengeCode, nonce: body.nonce } : {})
+            ...(action === 'backup-restore-preview' && ['all', 'roles', 'channels', 'overwrites'].includes(body.restoreScope)
+              ? { restoreScope: body.restoreScope }
+              : {}),
+            ...(action === 'backup-restore' ? {
+              challengeCode: body.challengeCode,
+              nonce: body.nonce,
+              ...(['all', 'roles', 'channels', 'overwrites'].includes(body.restoreScope) ? { restoreScope: body.restoreScope } : {})
+            } : {})
           } : {}),
+          ...(action === 'lockdown-start' && ['soft', 'medium', 'hard'].includes(body.lockdownLevel)
+            ? { lockdownLevel: body.lockdownLevel }
+            : {}),
           ...(durationAction ? { durationHours } : {}),
           idempotencyKey
         }),
