@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Archive, ArrowUpRight, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Users, Wrench } from 'lucide-react';
+import { Activity, AlertTriangle, Archive, ArrowUpRight, Check, CircleAlert, Gauge, HelpCircle, Link2, LogOut, Menu, Shield, ShieldAlert, Ticket, Users, Wrench } from 'lucide-react';
 import AppSidebar from './AppSidebar.jsx';
+import LanguageToggle from './LanguageToggle.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -9,6 +10,8 @@ import { showRavenToast } from './RavenToast.jsx';
 import { getCachedGuildOverview, getGuildOverview, postGuildAction } from '../lib/api.js';
 import { formatDashboardTimestamp } from '../lib/formatters.js';
 import { localizeEventSummary, localizeEventType } from '../lib/eventLocalization.js';
+import { getEffectiveGuildPlan, getPlanInfo, redeemPromoCodeForGuild } from '../lib/plans.js';
+import PlanUpgradeBanner, { PlanBadge } from './PlanUpgradeBanner.jsx';
 
 const SecurityActivityChart = lazy(() => import('./SecurityActivityChart.jsx'));
 const SeverityBreakdownChart = lazy(() => import('./SeverityBreakdownChart.jsx'));
@@ -141,6 +144,8 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
   const [refreshToken, setRefreshToken] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [setupBusy, setSetupBusy] = useState(false);
+  const [redeemCodeInput, setRedeemCodeInput] = useState('');
+  const [planOverrideTick, setPlanOverrideTick] = useState(0);
   const handledExpiry = useRef(false);
 
   const canRunSetup = guild?.owner === true || guild?.administrator === true ||
@@ -250,7 +255,7 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           <nav className="breadcrumbs" aria-label={t.breadcrumb}><span>{guild.name}</span><span className="breadcrumb-separator">/</span><strong>{t.overview}</strong></nav>
           <div className="topbar-actions live-topbar-actions">
             <UserProfileBadge user={user} ariaLabel={t.account} onNavigate={onNavigate} />
-            <div className="language-toggle" role="group" aria-label={t.language}><button type="button" aria-pressed={language === 'en'} onClick={() => onLanguageToggle('en')}>EN</button><button type="button" aria-pressed={language === 'ar'} onClick={() => onLanguageToggle('ar')}>عربي</button></div>
+            <LanguageToggle language={language} onChange={onLanguageToggle} ariaLabel={t.language} />
             <ThemeToggle language={language} />
             <button className="live-topbar-signout" type="button" onClick={onSignOut} disabled={authBusy} aria-label={authBusy ? t.signingOut : t.signOut}><LogOut size={15} aria-hidden="true" /></button>
           </div>
@@ -260,6 +265,7 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line" />ARGUS COMMAND CENTER</div><h1>{t.securityOverview}</h1><p>{guild.name} · {t.liveSubtitle}</p></div>
             <div className="heading-actions">
+              <PlanBadge plan={getEffectiveGuildPlan(guild?.id, guild?.plan).tier} language={language} onClick={() => onNavigate('/plans')} />
               {canRunSetup && (
                 <button
                   type="button"
@@ -284,6 +290,69 @@ export default function GuildOverviewPage({ t, language, guild, user, siteAdmin,
               <span>{t.generatedAt}: <time dateTime={overview.generatedAt}>{formatDashboardTimestamp(overview.generatedAt, language, t.timestampInvalid)}</time></span>
             </div>
           )}
+          {(() => {
+            void planOverrideTick;
+            const effective = getEffectiveGuildPlan(guild?.id, guild?.plan);
+            const tier = effective.tier;
+            const info = getPlanInfo(tier, language);
+            const target = tier === 'basic' ? 'pro' : 'max';
+            const ar = language === 'ar';
+            return (
+              <div className="guild-plan-strip">
+                {tier !== 'max' && (
+                  <PlanUpgradeBanner
+                    compact
+                    currentPlan={tier}
+                    targetPlan={target}
+                    language={language}
+                    onNavigate={onNavigate}
+                    title={ar
+                      ? `السيرفر على خطة ${info.name}${effective.expiresAt ? ` (ينتهي ${formatDashboardTimestamp(effective.expiresAt, language, t.timestampInvalid)})` : ''} — ${target === 'pro' ? 'افتح العزل الذكي و AI و 25 MB للنسخ (حتى سيرفرين)' : 'احصل على AI مفتوح ونسخ تلقائي وحزمة 5 سيرفرات'}`
+                      : `Server is on ${info.name} — ${target === 'pro' ? 'Unlock Quarantine, Gemini AI & 25 MB (up to 2 servers)' : 'Unlock unlimited AI, auto-backups & 5-server bundle'}`}
+                    description={ar
+                      ? (target === 'pro' ? 'ترفع Pro مساحة النسخ إلى 25 MB وتفتح الاستعادة الجزئية وفك اختصارات الروابط لسيرفرين.' : 'تغطي Max حتى 5 سيرفرات باشتراك واحد مع 100 MB وسجل 90 يوماً.')
+                      : (target === 'pro' ? 'Pro upgrades backup storage to 25 MB, adds Partial Restore, and covers up to 2 servers.' : 'Max covers up to 5 servers under one plan with 100 MB storage and 90-day logs.')}
+                  />
+                )}
+                <form
+                  className="guild-redeem-bar panel"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const result = redeemPromoCodeForGuild(redeemCodeInput, guild?.id);
+                    if (!result.ok) {
+                      showRavenToast(ar ? 'الكود غير صالح أو منتهي الصلاحية.' : 'Invalid or expired code.', { type: 'error' });
+                      return;
+                    }
+                    if (result.type === 'discount') {
+                      showRavenToast(
+                        ar ? `تم التحقق من كود الخصم (${result.promo.discountPercent}%). انتقل لصفحة الخطط لتطبيقه.` : `Promo verified (${result.promo.discountPercent}% off). Open /plans to apply it.`,
+                        { type: 'info' }
+                      );
+                      return;
+                    }
+                    setRedeemCodeInput('');
+                    setPlanOverrideTick((n) => n + 1);
+                    showRavenToast(
+                      ar ? `تم تفعيل خطة ${result.targetTier.toUpperCase()} لهذا السيرفر بنجاح!` : `${result.targetTier.toUpperCase()} plan activated for this server!`,
+                      { type: 'success' }
+                    );
+                  }}
+                >
+                  <Ticket size={15} aria-hidden="true" />
+                  <input
+                    dir="ltr"
+                    type="text"
+                    value={redeemCodeInput}
+                    onChange={(e) => setRedeemCodeInput(e.target.value.toUpperCase())}
+                    placeholder={ar ? 'تفعيل كود هدية أو اشتراك (مثال: ARGUS-PRO-XXXX)' : 'Redeem a gift or license key…'}
+                  />
+                  <button type="submit" className="tracking-reset-button" disabled={!redeemCodeInput.trim()}>
+                    {ar ? 'تفعيل الكود' : 'Redeem'}
+                  </button>
+                </form>
+              </div>
+            );
+          })()}
           {overviewState === 'error' && <p className="live-error-state" role="alert">{t.overviewUnavailable}</p>}
           {overviewState === 'stale' && <p className="live-stale-state" role="status">{t.staleData}</p>}
           {overviewState === 'loading' && <ContentSkeleton variant="overview" label={t.loadingOverview} />}

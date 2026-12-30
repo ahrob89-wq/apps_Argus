@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, Link2, LogOut, ScrollText, Settings, Users, UserRound, SlidersHorizontal, Server, Layers, Bot, Shield, ListChecks } from 'lucide-react';
+import { Activity, Archive, ChartPie, ChevronDown, LayoutDashboard, Link2, LogOut, ScrollText, Settings, Users, UserRound, SlidersHorizontal, Server, Layers, Bot, Shield, ListChecks, Ticket, Wrench } from 'lucide-react';
 import { getDashboardCopy } from '../dashboardCopy.js';
 import { prefetchSidebarRoute } from '../lib/preload.js';
 import ArgusMark from './ArgusMark.jsx';
@@ -20,7 +20,9 @@ const navItems = [
   { key: 'siteServers', icon: Server, siteAdminOnly: true },
   { key: 'sitePlans', icon: Layers, siteAdminOnly: true },
   { key: 'sitePlanFeatures', icon: ListChecks, siteAdminOnly: true },
+  { key: 'siteCodes', icon: Ticket, siteAdminOnly: true },
   { key: 'siteServices', icon: Bot, siteAdminOnly: true },
+  { key: 'siteMaintenance', icon: Wrench, siteAdminOnly: true },
   { key: 'siteAudit', icon: Shield, siteAdminOnly: true }
 ];
 
@@ -49,7 +51,7 @@ export default function AppSidebar({ t, guild, user, botStatus = 'unknown', sele
       })[key];
       return Boolean(requiredPermission && guild.dashboardPermissions.includes(requiredPermission));
     });
-  const adminPaths = { siteHealth: '/admin/health', siteControl: '/admin/control', siteServers: '/admin/control/servers', sitePlans: '/admin/control/plans', sitePlanFeatures: '/admin/control/plan-features', siteServices: '/admin/control/services', siteAudit: '/admin/control/audit' };
+  const adminPaths = { siteHealth: '/admin/health', siteControl: '/admin/control', siteMaintenance: '/admin/control/maintenance', siteServers: '/admin/control/servers', sitePlans: '/admin/control/plans', sitePlanFeatures: '/admin/control/plan-features', siteCodes: '/admin/control/codes', siteServices: '/admin/control/services', siteAudit: '/admin/control/audit' };
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
     const firstLink = document.querySelector('.side-nav a');

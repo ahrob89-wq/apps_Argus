@@ -244,3 +244,102 @@ export function sendAssistantChat({ message, language = 'ar', guildId = null, hi
     })
   });
 }
+
+export function getAdminCodes(signal) {
+  return getAuthorizedJson('/api/v1/admin/codes', signal);
+}
+
+export function createAdminCode(payload) {
+  return requestJson('/api/v1/admin/codes', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateAdminCode(id, payload) {
+  return requestJson(`/api/v1/admin/codes/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteAdminCode(id) {
+  return requestJson(`/api/v1/admin/codes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include'
+  });
+}
+
+export function saveAdminPlanLimits(plan, limits) {
+  return requestJson('/api/v1/admin/plan-limits', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plan, limits })
+  });
+}
+
+export function setAdminGuildPlanTier(guildId, planTier, durationDays = null) {
+  return requestJson(`/api/v1/admin/guilds/${encodeURIComponent(guildId)}/plan`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ planTier, durationDays })
+  });
+}
+
+export function getMySubscriptions(signal) {
+  return getAuthorizedJson('/api/v1/subscriptions/me', signal);
+}
+
+export function redeemSubscriptionCode({ code, guildId = null, preferredPlan = 'pro' }) {
+  if (guildId) invalidateApiCache(`/api/v1/guilds/${encodeURIComponent(guildId)}/`);
+  return requestJson('/api/v1/subscriptions/redeem', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, guildId, preferredPlan })
+  });
+}
+
+export function assignSubscriptionGuild({ subscriptionId, guildId }) {
+  if (guildId) invalidateApiCache(`/api/v1/guilds/${encodeURIComponent(guildId)}/`);
+  return requestJson('/api/v1/subscriptions/guilds', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscriptionId, guildId })
+  });
+}
+
+export function removeSubscriptionGuild({ subscriptionId, seatId }) {
+  return requestJson('/api/v1/subscriptions/guilds', {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscriptionId, seatId })
+  });
+}
+
+export function createSeatGift({ subscriptionId, recipientUserId = null }) {
+  return requestJson('/api/v1/subscriptions/seat-gifts', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscriptionId, recipientUserId })
+  });
+}
+
+export function claimSeatGift({ giftToken, guildId }) {
+  if (guildId) invalidateApiCache(`/api/v1/guilds/${encodeURIComponent(guildId)}/`);
+  return requestJson('/api/v1/subscriptions/seat-gifts/claim', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ giftToken, guildId })
+  });
+}

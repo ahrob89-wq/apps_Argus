@@ -167,11 +167,13 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
   const hostRef = useRef(null);
   const canvasHostRef = useRef(null);
   const rotationRootRef = useRef(null);
-  const dragRef = useRef({ pointerId: null, lastX: 0 });
+  const dragRef = useRef({ pointerId: null, lastX: 0, startX: 0, startY: 0, moved: false });
   const pointerRef = useRef({ active: false, x: 0, y: 0 });
+  const hopTriggerRef = useRef(0);
   const reducedMotionRef = useRef(prefersReducedMotion);
   const requestFrameRef = useRef(null);
   const [status, setStatus] = useState('loading');
+  const [featherBursts, setFeatherBursts] = useState([]);
   reducedMotionRef.current = prefersReducedMotion;
 
   useEffect(() => {
@@ -191,6 +193,7 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
     let camera;
     let THREE;
     let headMotion;
+    let ravenModelGroup = null;
     let animationStart = 0;
     let nextGlanceAt = 3;
     let glanceStart = 0;
@@ -200,6 +203,9 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
     let nextLegLiftAt = 5;
     let legLiftStart = 0;
     let legLiftActive = false;
+    let lastHandledHop = 0;
+    let hopActive = false;
+    let hopStart = 0;
     const modelMaterials = new Set();
     const modelGeometries = new Set();
     const modelSkeletons = new Set();
@@ -325,6 +331,30 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
         headMotion.footBone.rotation.z = -0.45 * headMotion.legLift;
         headMotion.footBone.position.y = headMotion.footRestPosition.y
           + 0.035 * headMotion.legLift;
+
+        if (hopTriggerRef.current > lastHandledHop) {
+          lastHandledHop = hopTriggerRef.current;
+          hopActive = true;
+          hopStart = elapsed;
+        }
+        if (ravenModelGroup) {
+          if (hopActive) {
+            const hopPhase = (elapsed - hopStart) / 0.56;
+            if (hopPhase >= 1) {
+              hopActive = false;
+              ravenModelGroup.position.y = 0;
+              ravenModelGroup.rotation.z = 0;
+            } else {
+              const arc = Math.sin(hopPhase * Math.PI);
+              ravenModelGroup.position.y = arc * 0.16;
+              ravenModelGroup.rotation.z = Math.sin(hopPhase * Math.PI * 2) * 0.045;
+              headMotion.headBone.rotation.z += arc * 0.12;
+            }
+          } else {
+            ravenModelGroup.position.y = 0;
+            ravenModelGroup.rotation.z = 0;
+          }
+        }
         draw();
       }
 
@@ -391,6 +421,7 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
         }
 
         const model = gltf.scene.clone(true);
+        ravenModelGroup = model;
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
         const center = bounds.getCenter(new THREE.Vector3());
@@ -530,14 +561,42 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
       modelGeometries.forEach((geometry) => geometry.dispose());
       modelSkeletons.forEach((skeleton) => skeleton.dispose());
       rotationRootRef.current = null;
-      dragRef.current = { pointerId: null, lastX: 0 };
+      dragRef.current = { pointerId: null, lastX: 0, startX: 0, startY: 0, moved: false };
       renderer?.dispose();
       canvasHostRef.current?.replaceChildren();
     };
   }, []);
 
+  const spawnFeatherBurst = () => {
+    if (prefersReducedMotion) return;
+    const burstId = Date.now() + Math.random();
+    const pieces = Array.from({ length: 8 }, (_, idx) => {
+      const angle = (-155 + idx * 38 + (Math.random() * 14 - 7)) * (Math.PI / 180);
+      const dist = 62 + Math.random() * 58;
+      return {
+        id: `${burstId}-${idx}`,
+        emerald: idx % 2 === 0,
+        dx: `${(Math.cos(angle) * dist).toFixed(1)}px`,
+        dy: `${(Math.sin(angle) * dist - 14).toFixed(1)}px`,
+        rot: `${((Math.random() * 140) - 70).toFixed(0)}deg`,
+        delay: `${(idx * 24)}ms`,
+        scale: (0.78 + Math.random() * 0.4).toFixed(2)
+      };
+    });
+    setFeatherBursts((prev) => [...prev.slice(-16), ...pieces]);
+    window.setTimeout(() => {
+      setFeatherBursts((prev) => prev.filter((item) => !item.id.startsWith(`${burstId}-`)));
+    }, 1250);
+  };
+
   const handlePointerMove = (event) => {
     if (dragRef.current.pointerId === event.pointerId) {
+      if (
+        Math.abs(event.clientX - dragRef.current.startX) > 6
+        || Math.abs(event.clientY - dragRef.current.startY) > 6
+      ) {
+        dragRef.current.moved = true;
+      }
       const deltaX = event.clientX - dragRef.current.lastX;
       dragRef.current.lastX = event.clientX;
       if (rotationRootRef.current) {
@@ -567,15 +626,26 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
 
   const handlePointerDown = (event) => {
     if (event.button !== 0 || !rotationRootRef.current) return;
-    dragRef.current = { pointerId: event.pointerId, lastX: event.clientX };
+    dragRef.current = {
+      pointerId: event.pointerId,
+      lastX: event.clientX,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false
+    };
     pointerRef.current.active = false;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const endPointerDrag = (event) => {
     if (dragRef.current.pointerId !== event.pointerId) return;
-    dragRef.current = { pointerId: null, lastX: 0 };
+    const wasClick = !dragRef.current.moved && event.type === 'pointerup';
+    dragRef.current = { pointerId: null, lastX: 0, startX: 0, startY: 0, moved: false };
     pointerRef.current.active = false;
+    if (wasClick && status === 'ready') {
+      hopTriggerRef.current += 1;
+      spawnFeatherBurst();
+    }
     requestFrameRef.current?.();
   };
 
@@ -667,6 +737,34 @@ export default function LandingRaven({ language, prefersReducedMotion }) {
           </svg>
         </span>
       </div>
+      {featherBursts.length > 0 && (
+        <div className="landing-raven-burst-layer" aria-hidden="true">
+          {featherBursts.map((item) => (
+            <span
+              key={item.id}
+              className={`landing-raven-burst-feather ${item.emerald ? 'is-emerald' : 'is-dark'}`}
+              style={{
+                '--burst-x': item.dx,
+                '--burst-y': item.dy,
+                '--burst-rot': item.rot,
+                '--burst-delay': item.delay,
+                '--burst-scale': item.scale
+              }}
+            >
+              <svg viewBox="0 0 18 38">
+                <path
+                  className="landing-raven-feather-shape"
+                  d="M9 1C13 5 17 10 15 18C13 25 9 31 7 37C5 31 1 24 2 17C3 10 6 4 9 1Z"
+                />
+                <path
+                  className="landing-raven-feather-vein"
+                  d="M9 4C10 15 8 26 7 35M9 11L5 15M9 16L13 18M8 22L4 23M8 27L11 29"
+                />
+              </svg>
+            </span>
+          ))}
+        </div>
+      )}
       {status !== 'ready' && (
         <div className="landing-raven-fallback" aria-hidden="true">
           <Bird size={76} strokeWidth={1.1} />

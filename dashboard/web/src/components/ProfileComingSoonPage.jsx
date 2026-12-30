@@ -1,11 +1,11 @@
 import { ArrowLeft, ArrowRight, LogOut } from 'lucide-react';
 import ArgusMark from './ArgusMark.jsx';
+import LanguageToggle from './LanguageToggle.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 
 export default function ProfileComingSoonPage({ t, language, user, authBusy, onNavigate, onSignOut, onLanguageToggle }) {
   const BackIcon = language === 'ar' ? ArrowRight : ArrowLeft;
-  const languageLabel = language === 'ar' ? 'English' : 'العربية';
 
   return (
     <main className={`guild-selection-page account-coming-soon-page${language === 'ar' ? ' rtl' : ''}`}>
@@ -17,7 +17,7 @@ export default function ProfileComingSoonPage({ t, language, user, authBusy, onN
           <UserProfileBadge user={user} ariaLabel={t.account} onNavigate={onNavigate} />
           <ThemeToggle language={language} />
           <button type="button" className="route-home-link" onClick={() => onNavigate('/guilds')}><BackIcon size={14} aria-hidden="true" />{t.backToServers}</button>
-          <button type="button" className="route-language-button" onClick={() => onLanguageToggle(language === 'ar' ? 'en' : 'ar')}>{languageLabel}</button>
+          <LanguageToggle language={language} onChange={onLanguageToggle} ariaLabel={t.language} />
           <button type="button" className="route-home-link" onClick={onSignOut} disabled={authBusy}><LogOut size={14} aria-hidden="true" />{authBusy ? t.signingOut : t.signOut}</button>
         </nav>
       </header>

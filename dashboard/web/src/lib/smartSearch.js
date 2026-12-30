@@ -131,7 +131,7 @@ export function useSmartMemberSearch({
   return { results, loading, error, clear };
 }
 
-export function useDebouncedValue(value, delayMs = 340) {
+export function useDebouncedValue(value, delayMs = 250) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(value), delayMs);

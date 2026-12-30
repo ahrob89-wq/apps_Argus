@@ -15,6 +15,24 @@ import { invalidateDashboardReadCache } from './services/dashboardRead.js';
 import { supabase } from './services/supabase.js';
 import { askGeminiAssistant } from './services/geminiAssistant.js';
 import { createMemberResolver } from './services/discordMemberResolver.js';
+import {
+  assignSubscriptionGuild,
+  claimSeatGift,
+  createPromoCode,
+  createSeatGift,
+  deletePromoCode,
+  enforceGuildPlanGate,
+  getGuildEffectivePlanAndLimits,
+  getUserSubscriptions,
+  listPromoCodes,
+  readPlanLimits,
+  redeemPromoCode,
+  removeSubscriptionGuild,
+  setGuildPlanTier,
+  sweepExpiredPlansIfDue,
+  updatePlanLimits,
+  updatePromoCode
+} from './services/subscriptions.js';
 
 const CONTROL_FEATURES = ['antiNuke', 'raidDefense', 'tracking', 'linkScanning', 'verification', 'backups', 'alerts'];
 const DASHBOARD_PERMISSION_KEYS = [
@@ -142,12 +160,16 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     if (!app.botHeartbeat.enabled || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
       return reply.code(401).send({ error: { code: 'BOT_CONTROL_UNAUTHORIZED', message: 'Bot control authentication failed.' } });
     }
-    const controlResult = await supabase.rpc('get_argus_control_snapshot');
+    await sweepExpiredPlansIfDue();
+    const [controlResult, planLimits] = await Promise.all([
+      supabase.rpc('get_argus_control_snapshot'),
+      readPlanLimits()
+    ]);
     if (controlResult.error || !controlResult.data || typeof controlResult.data !== 'object') {
       request.log.warn({ event: 'bot_control_read_failed' }, 'Bot control settings could not be read');
       return reply.code(503).send({ error: { code: 'BOT_CONTROL_UNAVAILABLE', message: 'Bot control settings are temporarily unavailable.' } });
     }
-    return { ...controlResult.data, fetchedAt: new Date().toISOString() };
+    return { ...controlResult.data, planLimits, fetchedAt: new Date().toISOString() };
   });
 
   app.post('/api/v1/bot/control/ack', {
@@ -173,17 +195,19 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     const session = authService.getSession(sessionId);
     if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
     if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    await sweepExpiredPlansIfDue();
     const page = Math.max(1, Math.min(10_000, Number.parseInt(request.query?.page, 10) || 1));
     const pageSize = 100;
     const search = typeof request.query?.search === 'string'
       ? request.query.search.trim().replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 80) : '';
-    let guildQuery = supabase.from('guilds').select('guild_id,name,is_active,argus_guild_control(enabled,plan,feature_overrides,feature_plans)', { count: 'exact' }).order('name');
+    let guildQuery = supabase.from('guilds').select('guild_id,name,is_active,argus_guild_control(enabled,plan,plan_tier,plan_expires_at,feature_overrides,feature_plans)', { count: 'exact' }).order('name');
     if (search) guildQuery = /^\d{17,20}$/.test(search) ? guildQuery.eq('guild_id', search) : guildQuery.ilike('name', `%${search}%`);
     guildQuery = guildQuery.range((page - 1) * pageSize, page * pageSize - 1);
-    const [globalResult, guildResult, planResult, auditResult, auditVersionResult] = await Promise.all([
+    const [globalResult, guildResult, planResult, planLimits, auditResult, auditVersionResult] = await Promise.all([
       supabase.from('argus_global_control').select('maintenance_mode,updated_at').eq('control_id', true).maybeSingle(),
       guildQuery,
       supabase.from('argus_plan_features').select('plan,features,updated_at'),
+      readPlanLimits(),
       supabase.from('argus_control_audit').select('id,actor_id,scope,target_id,action,before_state,after_state,created_at').order('created_at', { ascending: false }).limit(30),
       supabase.from('argus_control_audit').select('id').order('id', { ascending: false }).limit(1).maybeSingle()
     ]);
@@ -195,10 +219,10 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       global: globalResult.data || { maintenance_mode: false },
       guilds: (guildResult.data || []).map((row) => ({
         guildId: row.guild_id, name: row.name || row.guild_id, active: row.is_active,
-        control: (Array.isArray(row.argus_guild_control) ? row.argus_guild_control[0] : row.argus_guild_control) || { enabled: true, plan: 'free', feature_overrides: {}, feature_plans: {} }
+        control: (Array.isArray(row.argus_guild_control) ? row.argus_guild_control[0] : row.argus_guild_control) || { enabled: true, plan: 'free', plan_tier: 'basic', plan_expires_at: null, feature_overrides: {}, feature_plans: {} }
       })),
       serverPage: { page, pageSize, total: guildResult.count || 0, search },
-      plans: planResult.data || [], audit: auditResult.data || [], botControlConfigured: app.botHeartbeat.enabled,
+      plans: planResult.data || [], planLimits, audit: auditResult.data || [], botControlConfigured: app.botHeartbeat.enabled,
       botHeartbeat: app.botHeartbeat.snapshot(),
       botControlDelivery: app.botControlDelivery.snapshot(auditVersionResult.data?.id ?? '0')
     };
@@ -245,16 +269,196 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
     return { saved: true, state: write.data };
   });
 
+  app.patch('/api/v1/admin/plan-limits', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    const { plan, limits } = request.body || {};
+    try {
+      const updated = await updatePlanLimits(plan, limits || {}, session.user?.id || session.userId);
+      return { saved: true, limit: updated };
+    } catch (e) {
+      return reply.code(400).send({ error: { code: 'INVALID_PLAN_LIMITS', message: e.message } });
+    }
+  });
+
+  app.post('/api/v1/admin/guilds/:guildId/plan', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    const { planTier, durationDays } = request.body || {};
+    try {
+      const updated = await setGuildPlanTier(request.params?.guildId, planTier, durationDays ?? null, session.user?.id || session.userId);
+      invalidateDashboardReadCache(request.params?.guildId);
+      return { saved: true, control: updated };
+    } catch (e) {
+      return reply.code(400).send({ error: { code: 'INVALID_GUILD_PLAN', message: e.message } });
+    }
+  });
+
+  app.get('/api/v1/admin/codes', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    const codes = await listPromoCodes();
+    return { codes };
+  });
+
+  app.post('/api/v1/admin/codes', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    try {
+      const code = await createPromoCode(request.body || {}, session.user?.id || session.userId);
+      return reply.code(201).send({ code });
+    } catch (e) {
+      return reply.code(400).send({ error: { code: 'CODE_CREATE_FAILED', message: e.message } });
+    }
+  });
+
+  app.patch('/api/v1/admin/codes/:id', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    const codeId = Number.parseInt(request.params?.id, 10);
+    if (!Number.isInteger(codeId) || codeId <= 0) return reply.code(400).send({ error: { code: 'INVALID_CODE_ID', message: 'Invalid code ID.' } });
+    const code = await updatePromoCode(codeId, request.body || {});
+    return { code };
+  });
+
+  app.delete('/api/v1/admin/codes/:id', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    if (!authService.isSiteAdmin?.(sessionId)) return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Site administrator access is required.' } });
+    const codeId = Number.parseInt(request.params?.id, 10);
+    if (!Number.isInteger(codeId) || codeId <= 0) return reply.code(400).send({ error: { code: 'INVALID_CODE_ID', message: 'Invalid code ID.' } });
+    return deletePromoCode(codeId);
+  });
+
+  app.get('/api/v1/subscriptions/me', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const userId = session.user?.id || session.userId;
+    const [subscriptions, planLimits] = await Promise.all([getUserSubscriptions(userId), readPlanLimits()]);
+    return { subscriptions, planLimits };
+  });
+
+  app.post('/api/v1/subscriptions/redeem', {
+    config: { rateLimit: { max: 15, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const { code, guildId, preferredPlan } = request.body || {};
+    const result = await redeemPromoCode({
+      code,
+      userId: session.user?.id || session.userId,
+      guildId,
+      preferredPlan
+    });
+    if (result?.type === 'activated' && guildId) invalidateDashboardReadCache(guildId);
+    return result;
+  });
+
+  app.post('/api/v1/subscriptions/guilds', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const { subscriptionId, guildId } = request.body || {};
+    const result = await assignSubscriptionGuild({
+      subscriptionId,
+      userId: session.user?.id || session.userId,
+      guildId
+    });
+    if (result?.ok && guildId) invalidateDashboardReadCache(guildId);
+    return result;
+  });
+
+  app.delete('/api/v1/subscriptions/guilds', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const { subscriptionId, seatId } = request.body || {};
+    const result = await removeSubscriptionGuild({
+      subscriptionId,
+      userId: session.user?.id || session.userId,
+      seatId
+    });
+    invalidateDashboardReadCache();
+    return result;
+  });
+
+  app.post('/api/v1/subscriptions/seat-gifts', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const { subscriptionId, recipientUserId } = request.body || {};
+    return createSeatGift({
+      subscriptionId,
+      userId: session.user?.id || session.userId,
+      recipientUserId
+    });
+  });
+
+  app.post('/api/v1/subscriptions/seat-gifts/claim', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (request.headers.origin !== config.webOrigin) return reply.code(403).send({ error: { code: 'INVALID_ORIGIN', message: 'The request origin is not allowed.' } });
+    const sessionId = authService.getSessionIdFromRequest(request);
+    const session = authService.getSession(sessionId);
+    if (!session) return reply.code(401).send({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Sign in with Discord to continue.' } });
+    const { giftToken, guildId } = request.body || {};
+    const result = await claimSeatGift({
+      giftToken,
+      userId: session.user?.id || session.userId,
+      guildId
+    });
+    if (result?.ok && guildId) invalidateDashboardReadCache(guildId);
+    return result;
+  });
+
   app.get('/api/v1/guilds/:guildId/overview', async (request, reply) => {
     // Allow browser/CDN to serve stale for up to 10s while revalidating
     reply.header('cache-control', 'private, max-age=5, stale-while-revalidate=10');
     reply.header('vary', 'cookie');
-    const overview = await app.dashboardRead.getOverview({
-      sessionId: authService.getSessionIdFromRequest(request),
-      guildId: request.params?.guildId
-    });
+    const [overview, planState] = await Promise.all([
+      app.dashboardRead.getOverview({
+        sessionId: authService.getSessionIdFromRequest(request),
+        guildId: request.params?.guildId
+      }),
+      getGuildEffectivePlanAndLimits(request.params?.guildId)
+    ]);
     return {
       ...overview,
+      planTier: planState.planTier,
+      planExpiresAt: planState.planExpiresAt,
+      planLimits: planState.limits,
       summary: {
         ...overview.summary,
         bot: app.botHeartbeat.snapshot()
@@ -409,6 +613,20 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       const authorized = await authService.authorizeGuildAction(sessionId, guildId, action);
       if (!authorized) return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot perform this action in this server.' } });
 
+      const planGate = await enforceGuildPlanGate({ guildId, action, body });
+      if (!planGate.allowed) {
+        return reply.code(403).send({
+          error: {
+            code: planGate.code,
+            message: `This capability requires the ${planGate.requiredPlan.toUpperCase()} plan.`,
+            requiredPlan: planGate.requiredPlan,
+            currentPlan: planGate.currentPlan,
+            featureKey: planGate.featureKey,
+            limitInfo: planGate.limitInfo
+          }
+        });
+      }
+
       const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
@@ -491,6 +709,20 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
       const authorized = await authService.authorizeGuildAction(sessionId, guildId, action);
       if (!authorized) return reply.code(403).send({ error: { code: 'ACTION_PERMISSION_REQUIRED', message: 'You cannot perform this action in this server.' } });
 
+      const planGate = await enforceGuildPlanGate({ guildId, action, body });
+      if (!planGate.allowed) {
+        return reply.code(403).send({
+          error: {
+            code: planGate.code,
+            message: `This capability requires the ${planGate.requiredPlan.toUpperCase()} plan.`,
+            requiredPlan: planGate.requiredPlan,
+            currentPlan: planGate.currentPlan,
+            featureKey: planGate.featureKey,
+            limitInfo: planGate.limitInfo
+          }
+        });
+      }
+
       const bridgeResponse = await fetch(app.dashboardActionBridgeUrl, {
         method: 'POST',
         headers: {
@@ -563,10 +795,19 @@ export function buildApp({ databaseCheck = checkDatabaseConnection, authService 
   app.get('/api/v1/guilds/:guildId/settings', async (request, reply) => {
     reply.header('cache-control', 'private, no-cache');
     reply.header('vary', 'cookie');
-    return app.dashboardRead.getGuildSettings({
-      sessionId: authService.getSessionIdFromRequest(request),
-      guildId: request.params?.guildId
-    });
+    const [settingsData, planState] = await Promise.all([
+      app.dashboardRead.getGuildSettings({
+        sessionId: authService.getSessionIdFromRequest(request),
+        guildId: request.params?.guildId
+      }),
+      getGuildEffectivePlanAndLimits(request.params?.guildId)
+    ]);
+    return {
+      ...settingsData,
+      planTier: planState.planTier,
+      planExpiresAt: planState.planExpiresAt,
+      planLimits: planState.limits
+    };
   });
 
   app.get('/api/v1/guilds/:guildId/members/resolve', {

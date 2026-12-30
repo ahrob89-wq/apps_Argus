@@ -1,6 +1,7 @@
 import { Activity, ArrowUpRight, Building2, LogOut, RefreshCw } from 'lucide-react';
 import { getDashboardCopy } from '../dashboardCopy.js';
 import ArgusMark from './ArgusMark.jsx';
+import LanguageToggle from './LanguageToggle.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import UserProfileBadge from './UserProfileBadge.jsx';
 import { ContentSkeleton } from './LoadingSkeleton.jsx';
@@ -26,7 +27,7 @@ function iconUrl(guild) {
 }
 
 export default function GuildSelectionPage({ language, user, state, authBusy, siteAdmin = false, onSignOut, onLanguageToggle, onRetry, onSelect, onHome, onAdminHealth, onNavigate }) {
-  const t = copy[language];
+  const t = copy[language] || copy.en;
   const adminCopy = getDashboardCopy(language);
   return (
     <main
@@ -59,7 +60,7 @@ export default function GuildSelectionPage({ language, user, state, authBusy, si
           <UserProfileBadge user={user} className="guild-selection-profile" ariaLabel={t.account} onNavigate={onNavigate} />
           <ThemeToggle language={language} />
           {siteAdmin && <button type="button" className="route-home-link" onClick={onAdminHealth}><Activity size={14} aria-hidden="true" />{adminCopy.adminDashboard}</button>}
-          <button type="button" className="route-language-button" onClick={() => onLanguageToggle(language === 'en' ? 'ar' : 'en')}>{t.language}</button>
+          <LanguageToggle language={language} onChange={onLanguageToggle} ariaLabel={t.language} />
           <button type="button" className="route-home-link" onClick={onSignOut} disabled={authBusy}><LogOut size={14} aria-hidden="true" />{authBusy ? t.signingOut : t.signOut}</button>
         </nav>
       </header>
